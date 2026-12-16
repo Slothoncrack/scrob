@@ -541,6 +541,7 @@ async def discover_movies(
     with_companies: int | None = None,
     api_key: str = None,
     language: str | None = None,
+    discover_params: dict | None = None,
 ) -> dict:
     params: dict = {
         "page": page,
@@ -575,6 +576,8 @@ async def discover_movies(
         params["with_companies"] = with_companies
     if language:
         params["language"] = language
+    if discover_params:
+        params.update(discover_params)
     return await _get(f"{TMDB_BASE}/discover/movie", headers=get_headers(api_key), params=params)
 
 
@@ -599,6 +602,7 @@ async def discover_shows(
     with_companies: int | None = None,
     api_key: str = None,
     language: str | None = None,
+    discover_params: dict | None = None,
 ) -> dict:
     params: dict = {
         "page": page,
@@ -637,6 +641,8 @@ async def discover_shows(
         params["with_companies"] = with_companies
     if language:
         params["language"] = language
+    if discover_params:
+        params.update(discover_params)
     return await _get(f"{TMDB_BASE}/discover/tv", headers=get_headers(api_key), params=params)
 
 

@@ -9,7 +9,8 @@ all see an ordinary, always-current list with no manual maintenance.
 """
 
 import logging
-from datetime import datetime, timedelta
+import re
+from datetime import date, datetime, timedelta
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -52,7 +53,30 @@ SORT_OPTIONS: dict[str, tuple[str, str]] = {
     "newest": ("primary_release_date.desc", "first_air_date.desc"),
     "oldest": ("primary_release_date.asc", "first_air_date.asc"),
     "title": ("original_title.asc", "original_name.asc"),
+    "most_voted": ("vote_count.desc", "vote_count.desc"),
+    # revenue is a movie-only Discover sort; series fall back to popularity
+    # (validated below so it is rejected for series instead).
+    "revenue": ("revenue.desc", "popularity.desc"),
 }
+
+# Award presets. TMDB Discover has no awards parameter, so these map to
+# community-maintained TMDB keywords (verified on themoviedb.org keyword
+# pages, Dec 2026). Tagging is imperfect: coverage depends on contributors,
+# and e.g. there is no "academy award nominee" keyword, only winner ones.
+AWARD_PRESETS: dict[str, list[int]] = {
+    # "academy award winner" (353465) OR "oscar-winner" (337571)
+    "academy_award_winner": [353465, 337571],
+    # "bafta-nominated" (320648) - nominees incl. winners, no winner-only tag
+    "bafta_nominee": [320648],
+    # "golden globe award" (341034) - does not distinguish win vs nomination
+    "golden_globe": [341034],
+    # "palme d'or" (337964)
+    "palme_dor": [337964],
+    # "emmy nominee" (384626) - nominees incl. winners
+    "emmy_nominee": [384626],
+}
+
+MONETIZATION_TYPES = ("flatrate", "free", "ads", "rent", "buy")
 
 # Cap on Discover pages scanned per refresh (20 results each), so a list
 # with exclude_watched still fills up even if the owner watched most of
@@ -72,8 +96,41 @@ class DynamicFilters(BaseModel):
     year_from: Optional[int] = Field(default=None, ge=1900, le=2100)
     year_to: Optional[int] = Field(default=None, ge=1900, le=2100)
     exclude_watched: bool = True
-    sort_by: Literal["popularity", "rating", "newest", "oldest", "title"] = "popularity"
+    sort_by: Literal["popularity", "rating", "newest", "oldest", "title", "most_voted", "revenue"] = "popularity"
     limit: int = Field(default=50, ge=1, le=200)
+    # --- Full TMDB Discover surface -------------------------------------
+    max_votes: Optional[int] = Field(default=None, ge=0, le=10_000_000)
+    awards: list[Literal["academy_award_winner", "bafta_nominee", "golden_globe", "palme_dor", "emmy_nominee"]] = Field(default_factory=list)
+    keyword_ids: list[int] = Field(default_factory=list)
+    exclude_keyword_ids: list[int] = Field(default_factory=list)
+    cast_ids: list[int] = Field(default_factory=list)       # movies only
+    crew_ids: list[int] = Field(default_factory=list)       # movies only
+    people_ids: list[int] = Field(default_factory=list)     # movies only
+    company_ids: list[int] = Field(default_factory=list)
+    exclude_company_ids: list[int] = Field(default_factory=list)
+    network_ids: list[int] = Field(default_factory=list)    # series only
+    original_language: Optional[str] = None                 # ISO 639-1, e.g. "de"
+    origin_countries: list[str] = Field(default_factory=list)  # ISO 3166-1, e.g. ["DE"]
+    watch_provider_ids: list[int] = Field(default_factory=list)
+    exclude_watch_provider_ids: list[int] = Field(default_factory=list)
+    watch_region: Optional[str] = None                      # ISO 3166-1, required by TMDB for provider filters
+    watch_monetization_types: list[Literal["flatrate", "free", "ads", "rent", "buy"]] = Field(default_factory=list)
+    runtime_min: Optional[int] = Field(default=None, ge=0, le=10_000)  # minutes
+    runtime_max: Optional[int] = Field(default=None, ge=0, le=10_000)
+    certification_country: Optional[str] = None             # movies only, e.g. "DE"
+    certification: Optional[str] = None                     # exact, e.g. "FSK 12" / "PG-13"
+    certification_min: Optional[str] = None
+    certification_max: Optional[str] = None
+    release_types: list[int] = Field(default_factory=list)  # movies only, TMDB 1-6
+    region: Optional[str] = None                            # regional release dates (movies)
+    release_date_from: Optional[date] = None                # exact dates; override year bounds
+    release_date_to: Optional[date] = None
+    include_adult: bool = False
+    include_video: bool = False                            # movies only
+    tv_status: list[int] = Field(default_factory=list)      # series only, TMDB 0-5
+    tv_type: list[int] = Field(default_factory=list)        # series only, TMDB 0-6
+    screened_theatrically: bool = False                     # series only
+    include_null_first_air_dates: bool = False              # series only
 
     @field_validator("genres", "exclude_genres")
     @classmethod
@@ -108,6 +165,63 @@ class DynamicFilters(BaseModel):
             raise ValueError("year_from must not be after year_to")
         if self.min_rating is not None and self.max_rating is not None and self.min_rating > self.max_rating:
             raise ValueError("min_rating must not be greater than max_rating")
+        if self.max_votes is not None and self.max_votes < self.min_votes:
+            raise ValueError("max_votes must not be less than min_votes")
+        if self.runtime_min is not None and self.runtime_max is not None and self.runtime_min > self.runtime_max:
+            raise ValueError("runtime_min must not be greater than runtime_max")
+        if self.release_date_from and self.release_date_to and self.release_date_from > self.release_date_to:
+            raise ValueError("release_date_from must not be after release_date_to")
+        for name in ("keyword_ids", "exclude_keyword_ids", "cast_ids", "crew_ids",
+                     "people_ids", "company_ids", "exclude_company_ids",
+                     "network_ids", "watch_provider_ids", "exclude_watch_provider_ids"):
+            ids = getattr(self, name)
+            if any(not isinstance(i, int) or i <= 0 for i in ids):
+                raise ValueError(f"{name} must contain positive TMDB ids")
+            setattr(self, name, list(dict.fromkeys(ids)))
+        if set(self.keyword_ids) & set(self.exclude_keyword_ids):
+            raise ValueError("keyword_ids and exclude_keyword_ids overlap")
+        if self.original_language is not None:
+            lang = self.original_language.strip().lower()
+            if not re.fullmatch(r"[a-z]{2,3}", lang):
+                raise ValueError("original_language must be an ISO 639-1 code like 'de'")
+            self.original_language = lang
+        countries = []
+        for code in self.origin_countries:
+            code = str(code).strip().upper()
+            if not re.fullmatch(r"[A-Z]{2}", code):
+                raise ValueError("origin_countries must contain ISO 3166-1 codes like 'DE'")
+            if code not in countries:
+                countries.append(code)
+        self.origin_countries = countries
+        for name in ("watch_region", "certification_country", "region"):
+            value = getattr(self, name)
+            if value is not None:
+                value = value.strip().upper()
+                if not re.fullmatch(r"[A-Z]{2}", value):
+                    raise ValueError(f"{name} must be an ISO 3166-1 code like 'DE'")
+                setattr(self, name, value)
+        if (self.watch_provider_ids or self.exclude_watch_provider_ids
+                or self.watch_monetization_types) and not self.watch_region:
+            raise ValueError("watch_region is required for watch provider filters")
+        if any(t not in range(1, 7) for t in self.release_types):
+            raise ValueError("release_types must contain TMDB release type ids 1-6")
+        if any(t not in range(0, 6) for t in self.tv_status):
+            raise ValueError("tv_status must contain TMDB status ids 0-5")
+        if any(t not in range(0, 7) for t in self.tv_type):
+            raise ValueError("tv_type must contain TMDB type ids 0-6")
+        if self.media_type == "series":
+            movie_only = [n for n in ("cast_ids", "crew_ids", "people_ids", "release_types")
+                          if getattr(self, n)]
+            if self.certification or self.certification_min or self.certification_max:
+                movie_only.append("certification")
+            if self.sort_by == "revenue":
+                movie_only.append("sort_by=revenue")
+            if movie_only:
+                raise ValueError(f"Not supported for series (TMDB Discover TV): {', '.join(movie_only)}")
+        else:
+            tv_only = [n for n in ("network_ids", "tv_status", "tv_type") if getattr(self, n)]
+            if tv_only:
+                raise ValueError(f"Only supported for series: {', '.join(tv_only)}")
         return self
 
     @property
@@ -123,6 +237,105 @@ class DynamicFilters(BaseModel):
     @property
     def tmdb_sort_by(self) -> str:
         return SORT_OPTIONS[self.sort_by][0 if self.media_type == "movie" else 1]
+
+    @property
+    def award_keyword_ids(self) -> list[int]:
+        ids: list[int] = []
+        for award in self.awards:
+            for kid in AWARD_PRESETS[award]:
+                if kid not in ids:
+                    ids.append(kid)
+        return ids
+
+    def to_discover_params(self) -> dict:
+        """TMDB Discover query params for these filters (page excluded).
+
+        Comma = AND, pipe = OR inside one parameter. Genres and award
+        keywords are OR'd; people/companies/keywords/watch providers are
+        AND'd (all must match), matching MDBList-style expectations.
+        """
+        movie = self.media_type == "movie"
+        params: dict = {
+            "sort_by": self.tmdb_sort_by,
+            "include_adult": str(self.include_adult).lower(),
+            "vote_count.gte": self.min_votes,
+        }
+        if self.max_votes is not None:
+            params["vote_count.lte"] = self.max_votes
+        if self.min_rating is not None:
+            params["vote_average.gte"] = self.min_rating
+        if self.max_rating is not None:
+            params["vote_average.lte"] = self.max_rating
+        if self.genre_ids:
+            params["with_genres"] = "|".join(map(str, self.genre_ids))
+        if self.exclude_genre_ids:
+            params["without_genres"] = "|".join(map(str, self.exclude_genre_ids))
+        # Award presets and explicit keywords share with_keywords; the
+        # union is OR'd (TMDB has no grouping for AND-of-ORs here).
+        keywords = list(dict.fromkeys([*self.award_keyword_ids, *self.keyword_ids]))
+        if keywords:
+            params["with_keywords"] = "|".join(map(str, keywords))
+        if self.exclude_keyword_ids:
+            params["without_keywords"] = "|".join(map(str, self.exclude_keyword_ids))
+        if self.cast_ids:
+            params["with_cast"] = ",".join(map(str, self.cast_ids))
+        if self.crew_ids:
+            params["with_crew"] = ",".join(map(str, self.crew_ids))
+        if self.people_ids:
+            params["with_people"] = ",".join(map(str, self.people_ids))
+        if self.company_ids:
+            params["with_companies"] = ",".join(map(str, self.company_ids))
+        if self.exclude_company_ids:
+            params["without_companies"] = "|".join(map(str, self.exclude_company_ids))
+        if self.network_ids:
+            params["with_networks"] = ",".join(map(str, self.network_ids))
+        if self.original_language:
+            params["with_original_language"] = self.original_language
+        if self.origin_countries:
+            params["with_origin_country"] = "|".join(self.origin_countries)
+        if self.watch_provider_ids:
+            params["with_watch_providers"] = ",".join(map(str, self.watch_provider_ids))
+        if self.exclude_watch_provider_ids:
+            params["without_watch_providers"] = "|".join(map(str, self.exclude_watch_provider_ids))
+        if self.watch_monetization_types:
+            params["with_watch_monetization_types"] = "|".join(self.watch_monetization_types)
+        if self.watch_region:
+            params["watch_region"] = self.watch_region
+        if self.runtime_min is not None:
+            params["with_runtime.gte"] = self.runtime_min
+        if self.runtime_max is not None:
+            params["with_runtime.lte"] = self.runtime_max
+        date_prefix = "primary_release_date" if movie else "first_air_date"
+        date_from = self.release_date_from or (date(self.year_from, 1, 1) if self.year_from else None)
+        date_to = self.release_date_to or (date(self.year_to, 12, 31) if self.year_to else None)
+        if date_from:
+            params[f"{date_prefix}.gte"] = date_from.isoformat()
+        if date_to:
+            params[f"{date_prefix}.lte"] = date_to.isoformat()
+        if movie:
+            params["include_video"] = str(self.include_video).lower()
+            if self.region:
+                params["region"] = self.region
+            if self.release_types:
+                params["with_release_type"] = "|".join(map(str, self.release_types))
+            if self.certification_country:
+                params["certification_country"] = self.certification_country
+            if self.certification:
+                params["certification"] = self.certification
+            if self.certification_min:
+                params["certification.gte"] = self.certification_min
+            if self.certification_max:
+                params["certification.lte"] = self.certification_max
+        else:
+            if self.tv_status:
+                params["with_status"] = "|".join(map(str, self.tv_status))
+            if self.tv_type:
+                params["with_type"] = "|".join(map(str, self.tv_type))
+            if self.screened_theatrically:
+                params["screened_theatrically"] = "true"
+            if self.include_null_first_air_dates:
+                params["include_null_first_air_dates"] = "true"
+        return params
 
 
 def format_dynamic_config(config: Optional[DynamicListConfig]) -> Optional[dict]:
@@ -166,6 +379,13 @@ def _matches_locally(result: dict, filters: DynamicFilters) -> bool:
         return False
     if (result.get("vote_count") or 0) < filters.min_votes:
         return False
+    if filters.max_votes is not None and (result.get("vote_count") or 0) > filters.max_votes:
+        return False
+    if filters.original_language and result.get("original_language") not in (None, filters.original_language):
+        return False
+    origin = result.get("origin_country") or []
+    if filters.origin_countries and origin and not set(origin) & set(filters.origin_countries):
+        return False
     date = result.get("release_date") or result.get("first_air_date") or ""
     year = int(date[:4]) if len(date) >= 4 and date[:4].isdigit() else None
     if filters.year_from is not None and (year is None or year < filters.year_from):
@@ -189,14 +409,7 @@ async def _fetch_candidates(filters: DynamicFilters, api_key: Optional[str]) -> 
     for page in range(1, MAX_DISCOVER_PAGES + 1):
         data = await discover(
             page=page,
-            genre_ids=filters.genre_ids or None,
-            without_genre_ids=filters.exclude_genre_ids or None,
-            min_rating=filters.min_rating,
-            max_rating=filters.max_rating,
-            vote_count_min=filters.min_votes,
-            year_from=filters.year_from,
-            year_to=filters.year_to,
-            sort_by=filters.tmdb_sort_by,
+            discover_params=filters.to_discover_params(),
             api_key=api_key,
         )
         results = (data or {}).get("results") or []

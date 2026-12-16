@@ -127,10 +127,10 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(dl.tmdb, "discover_movies", new=AsyncMock(return_value=page)) as discover:
                 result = await dl.refresh_dynamic_list(db, lst, config, api_key="k")
             discover.assert_awaited()
-            kwargs = discover.await_args.kwargs
-            self.assertEqual(kwargs["genre_ids"], [53])
-            self.assertEqual(kwargs["min_rating"], 8.0)
-            self.assertEqual(kwargs["year_from"], 2010)
+            params = discover.await_args.kwargs["discover_params"]
+            self.assertEqual(params["with_genres"], "53")
+            self.assertEqual(params["vote_average.gte"], 8.0)
+            self.assertEqual(params["primary_release_date.gte"], "2010-01-01")
             self.assertEqual(result["item_count"], 2)
             items = (await db.execute(
                 select(ListItem).order_by(ListItem.sort_order)
@@ -172,6 +172,64 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 await db.commit()
                 self.assertEqual(await dl.refresh_due_dynamic_lists(db), 1)
                 discover.assert_awaited()
+
+
+class DiscoverParamsTests(unittest.TestCase):
+    def test_award_preset_maps_to_verified_keywords(self) -> None:
+        f = dl.DynamicFilters(awards=["academy_award_winner"])
+        self.assertEqual(f.award_keyword_ids, [353465, 337571])
+        self.assertEqual(f.to_discover_params()["with_keywords"], "353465|337571")
+
+    def test_full_movie_params(self) -> None:
+        f = dl.DynamicFilters(
+            cast_ids=[287, 819], crew_ids=[525], company_ids=[420],
+            exclude_keyword_ids=[123], original_language="DE",
+            origin_countries=["de", "AT"], watch_provider_ids=[8],
+            watch_region="de", watch_monetization_types=["flatrate"],
+            runtime_min=60, runtime_max=120, max_votes=5000,
+            certification_country="DE", certification_max="FSK 12",
+            release_types=[3], sort_by="revenue",
+        )
+        params = f.to_discover_params()
+        self.assertEqual(params["with_cast"], "287,819")
+        self.assertEqual(params["with_crew"], "525")
+        self.assertEqual(params["with_companies"], "420")
+        self.assertEqual(params["without_keywords"], "123")
+        self.assertEqual(params["with_original_language"], "de")
+        self.assertEqual(params["with_origin_country"], "DE|AT")
+        self.assertEqual(params["with_watch_providers"], "8")
+        self.assertEqual(params["watch_region"], "DE")
+        self.assertEqual(params["with_watch_monetization_types"], "flatrate")
+        self.assertEqual(params["with_runtime.gte"], 60)
+        self.assertEqual(params["with_runtime.lte"], 120)
+        self.assertEqual(params["vote_count.lte"], 5000)
+        self.assertEqual(params["certification_country"], "DE")
+        self.assertEqual(params["certification.lte"], "FSK 12")
+        self.assertEqual(params["with_release_type"], "3")
+        self.assertEqual(params["sort_by"], "revenue.desc")
+
+    def test_series_params_and_movie_only_rejection(self) -> None:
+        f = dl.DynamicFilters(media_type="series", network_ids=[213],
+                              tv_status=[0], tv_type=[4], awards=["emmy_nominee"])
+        params = f.to_discover_params()
+        self.assertEqual(params["with_networks"], "213")
+        self.assertEqual(params["with_status"], "0")
+        self.assertEqual(params["with_type"], "4")
+        self.assertEqual(params["with_keywords"], "384626")
+        with self.assertRaises(ValidationError):
+            dl.DynamicFilters(media_type="series", cast_ids=[287])
+        with self.assertRaises(ValidationError):
+            dl.DynamicFilters(network_ids=[213])
+
+    def test_watch_providers_require_region(self) -> None:
+        with self.assertRaises(ValidationError):
+            dl.DynamicFilters(watch_provider_ids=[8])
+
+    def test_invalid_codes_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            dl.DynamicFilters(original_language="german!")
+        with self.assertRaises(ValidationError):
+            dl.DynamicFilters(origin_countries=["DEU"])
 
 
 if __name__ == "__main__":

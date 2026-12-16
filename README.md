@@ -578,10 +578,13 @@ A dynamic list is defined by filters rather than by picking titles one by one. C
 - **Minimum rating**, **release year range**, sort order and maximum item count
 - **Exclude watched** (on by default), so titles drop off as you watch them and new matches take their place
 - **Refresh interval** in hours (default: daily)
+- **Awards presets** (Academy Award winner, BAFTA nominated, Golden Globe, Palme d'Or, Emmy nominated), original language, origin country, runtime range, certification cap, watch providers/region, and TMDB keyword/cast/company/network IDs
+
+The API exposes the full TMDB Discover filter surface: people (cast/crew), companies and networks, keywords, original language and origin country, watch providers with region and monetization types, runtime and vote-count bounds, certification (exact or range), release types and regional dates, exact release/air date ranges, adult/video flags, and for shows status, type and screened-theatrically. Awards have no native Discover parameter, so presets map to community-maintained TMDB keywords (e.g. "academy award winner"); coverage depends on TMDB tagging and there is no nominee-only Academy keyword, so that preset is winners only.
 
 Scrob runs the filters against TMDB Discover, materializes the result as a regular list, and re-runs it on schedule. Titles that stop matching (watched, rating dropped below your threshold) are removed; new matches are added. You can also refresh immediately from the list page. Since the result is an ordinary list, everything that works with lists - the web UI, Kodi, Trakt/MDBList list sync, exports - works with dynamic lists unchanged, with no pay-capped tiers and no manual upkeep.
 
-API: `POST /lists/dynamic` creates one (`{name, filters: {media_type, genres, exclude_genres, min_rating, year_from, year_to, exclude_watched, sort_by, limit}, refresh_interval_hours}`), `PUT /lists/{id}/dynamic` attaches or updates filters on an existing list, `POST /lists/{id}/dynamic/refresh` refreshes now, and `DELETE /lists/{id}/dynamic` stops auto-refreshing while keeping the current items as a static list.
+API: `POST /lists/dynamic` creates one (`{name, filters: {media_type, genres, exclude_genres, min_rating, year_from, year_to, exclude_watched, sort_by, limit, awards, keyword_ids, cast_ids, company_ids, network_ids, original_language, origin_countries, watch_provider_ids, watch_region, runtime_min, runtime_max, certification_country, certification_max, ...}, refresh_interval_hours}`), `PUT /lists/{id}/dynamic` attaches or updates filters on an existing list, `POST /lists/{id}/dynamic/refresh` refreshes now, and `DELETE /lists/{id}/dynamic` stops auto-refreshing while keeping the current items as a static list.
 
 ## Watchlist
 

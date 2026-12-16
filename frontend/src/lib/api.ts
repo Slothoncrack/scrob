@@ -309,11 +309,44 @@ export interface DynamicListFilters {
   min_rating: number | null;
   max_rating: number | null;
   min_votes: number;
+  max_votes: number | null;
   year_from: number | null;
   year_to: number | null;
   exclude_watched: boolean;
-  sort_by: "popularity" | "rating" | "newest" | "oldest" | "title";
+  sort_by: "popularity" | "rating" | "newest" | "oldest" | "title" | "most_voted" | "revenue";
   limit: number;
+  // Full TMDB Discover surface; awards map to TMDB keyword presets.
+  awards: ("academy_award_winner" | "bafta_nominee" | "golden_globe" | "palme_dor" | "emmy_nominee")[];
+  keyword_ids: number[];
+  exclude_keyword_ids: number[];
+  cast_ids: number[];
+  crew_ids: number[];
+  people_ids: number[];
+  company_ids: number[];
+  exclude_company_ids: number[];
+  network_ids: number[];
+  original_language: string | null;
+  origin_countries: string[];
+  watch_provider_ids: number[];
+  exclude_watch_provider_ids: number[];
+  watch_region: string | null;
+  watch_monetization_types: ("flatrate" | "free" | "ads" | "rent" | "buy")[];
+  runtime_min: number | null;
+  runtime_max: number | null;
+  certification_country: string | null;
+  certification: string | null;
+  certification_min: string | null;
+  certification_max: string | null;
+  release_types: number[];
+  region: string | null;
+  release_date_from: string | null;
+  release_date_to: string | null;
+  include_adult: boolean;
+  include_video: boolean;
+  tv_status: number[];
+  tv_type: number[];
+  screened_theatrically: boolean;
+  include_null_first_air_dates: boolean;
 }
 
 export interface DynamicListConfig {

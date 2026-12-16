@@ -288,6 +288,36 @@ try {
               <input type="number" id="dynamic-interval" min="1" max="720" value="24" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
             </div>
           </div>
+
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_awards()}</label>
+            <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm text-zinc-300">
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="dynamic-award" value="academy_award_winner" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_academy()}</label>
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="dynamic-award" value="bafta_nominee" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_bafta()}</label>
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="dynamic-award" value="golden_globe" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_golden_globe()}</label>
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="dynamic-award" value="palme_dor" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_palme()}</label>
+              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="dynamic-award" value="emmy_nominee" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_emmy()}</label>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div><label for="dynamic-language" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_original_language()}</label><input type="text" id="dynamic-language" maxlength="3" placeholder="de" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+            <div><label for="dynamic-origin" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_origin_country()}</label><input type="text" id="dynamic-origin" maxlength="2" placeholder="DE" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+            <div><label for="dynamic-watch-region" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_watch_region()}</label><input type="text" id="dynamic-watch-region" maxlength="2" placeholder="DE" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label for="dynamic-runtime-min" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_runtime_min()}</label><input type="number" id="dynamic-runtime-min" min="0" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+            <div><label for="dynamic-runtime-max" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_runtime_max()}</label><input type="number" id="dynamic-runtime-max" min="0" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+            <div><label for="dynamic-cert-country" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_certification_country()}</label><input type="text" id="dynamic-cert-country" maxlength="2" placeholder="DE" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+            <div><label for="dynamic-cert-max" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_certification_max()}</label><input type="text" id="dynamic-cert-max" placeholder="FSK 12" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label for="dynamic-providers" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_watch_providers()}</label><input type="text" id="dynamic-providers" placeholder="8, 337" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+            <div><label for="dynamic-keywords" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_keyword_ids()}</label><input type="text" id="dynamic-keywords" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+            <div><label for="dynamic-cast" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_cast_ids()}</label><input type="text" id="dynamic-cast" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+            <div><label for="dynamic-companies" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_company_ids()}</label><input type="text" id="dynamic-companies" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+            <div><label for="dynamic-networks" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_network_ids()}</label><input type="text" id="dynamic-networks" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
+          </div>
+          <p class="text-xs text-zinc-500">{m.list_dynamic_advanced_hint()}</p>
           <label class="flex items-center gap-3 text-sm text-zinc-300 cursor-pointer">
             <input type="checkbox" id="dynamic-exclude-watched" checked class="w-4 h-4 accent-blue-600" />
             {m.list_dynamic_exclude_watched()}
@@ -539,6 +569,8 @@ try {
       return v === '' || v == null ? null : Number(v);
     };
     const checked = (group) => [...dynamicForm.querySelectorAll(`input[name="${group}"]:checked`)].map((i) => i.value);
+    const ids = (id) => (document.getElementById(id)?.value || '').split(',').map((v) => Number(v.trim())).filter((v) => Number.isInteger(v) && v > 0);
+    const text = (id) => document.getElementById(id)?.value.trim() || null;
     submit.disabled = true;
     dynamicError?.classList.add('hidden');
     try {
@@ -555,6 +587,19 @@ try {
             min_rating: num('dynamic-min-rating'),
             year_from: num('dynamic-year-from'),
             year_to: num('dynamic-year-to'),
+            awards: checked('dynamic-award'),
+            original_language: text('dynamic-language'),
+            origin_countries: text('dynamic-origin') ? [text('dynamic-origin')] : [],
+            watch_region: text('dynamic-watch-region'),
+            watch_provider_ids: ids('dynamic-providers'),
+            keyword_ids: ids('dynamic-keywords'),
+            cast_ids: ids('dynamic-cast'),
+            company_ids: ids('dynamic-companies'),
+            network_ids: ids('dynamic-networks'),
+            runtime_min: num('dynamic-runtime-min'),
+            runtime_max: num('dynamic-runtime-max'),
+            certification_country: text('dynamic-cert-country'),
+            certification_max: text('dynamic-cert-max'),
             exclude_watched: document.getElementById('dynamic-exclude-watched').checked,
             sort_by: document.getElementById('dynamic-sort').value,
             limit: num('dynamic-limit') || 50,
