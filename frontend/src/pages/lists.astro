@@ -78,6 +78,16 @@ try {
                 </svg>
                 {m.lists_create_list()}
               </button>
+              <button
+                type="button"
+                id="open-dynamic-modal-btn"
+                class="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800 active:opacity-70 rounded-lg transition cursor-pointer text-left"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 shrink-0">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+                </svg>
+                {m.lists_create_dynamic()}
+              </button>
               {hasTmdbKey && (
                 <button
                   type="button"
@@ -216,6 +226,82 @@ try {
     </div>
     )}
 
+
+    <!-- Dynamic List Modal -->
+    {user && (
+    <div id="dynamic-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div id="dynamic-modal-backdrop" class="absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
+      <div class="relative bg-zinc-900 border border-zinc-800 rounded-3xl p-8 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+        <h2 class="text-xl font-black text-zinc-100 mb-2">{m.lists_create_dynamic()}</h2>
+        <p class="text-sm text-zinc-500 mb-6">{m.list_dynamic_hint()}</p>
+        <form id="dynamic-form" class="space-y-4">
+          <div>
+            <label for="dynamic-name" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.lists_name()}</label>
+            <input type="text" id="dynamic-name" maxlength="255" required class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
+          </div>
+          <div>
+            <label for="dynamic-media-type" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_media_type()}</label>
+            <select id="dynamic-media-type" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+              <option value="movie">{m.common_movies()}</option>
+              <option value="series">{m.common_shows()}</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_genres()}</label>
+            <div id="dynamic-genres" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_exclude_genres()}</label>
+            <div id="dynamic-exclude-genres" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label for="dynamic-min-rating" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_min_rating()}</label>
+              <input type="number" id="dynamic-min-rating" min="0" max="10" step="0.1" placeholder="8.0" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
+            </div>
+            <div>
+              <label for="dynamic-year-from" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_year_from()}</label>
+              <input type="number" id="dynamic-year-from" min="1900" max="2100" placeholder="2010" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
+            </div>
+            <div>
+              <label for="dynamic-year-to" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_year_to()}</label>
+              <input type="number" id="dynamic-year-to" min="1900" max="2100" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label for="dynamic-sort" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.sort_by()}</label>
+              <select id="dynamic-sort" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                <option value="popularity">{m.list_dynamic_sort_popularity()}</option>
+                <option value="rating">{m.list_dynamic_sort_rating()}</option>
+                <option value="newest">{m.list_dynamic_sort_newest()}</option>
+                <option value="oldest">{m.list_dynamic_sort_oldest()}</option>
+                <option value="title">{m.list_dynamic_sort_title()}</option>
+              </select>
+            </div>
+            <div>
+              <label for="dynamic-limit" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_limit()}</label>
+              <input type="number" id="dynamic-limit" min="1" max="200" value="50" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
+            </div>
+            <div>
+              <label for="dynamic-interval" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_refresh_interval()}</label>
+              <input type="number" id="dynamic-interval" min="1" max="720" value="24" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
+            </div>
+          </div>
+          <label class="flex items-center gap-3 text-sm text-zinc-300 cursor-pointer">
+            <input type="checkbox" id="dynamic-exclude-watched" checked class="w-4 h-4 accent-blue-600" />
+            {m.list_dynamic_exclude_watched()}
+          </label>
+          <div id="dynamic-error" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2"></div>
+          <div class="flex gap-3 pt-2">
+            <button type="button" id="dynamic-cancel-btn" class="flex-1 px-4 py-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold rounded-xl transition-all text-sm cursor-pointer">{m.common_cancel()}</button>
+            <button type="submit" id="dynamic-submit-btn" class="flex-1 px-4 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl transition-all text-sm cursor-pointer disabled:opacity-50">{m.lists_create_dynamic()}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    )}
+
     <!-- Remote list import modal - one shared modal, contents swapped by
          provider (see openImportModal below) rather than duplicating it. -->
     {user && (hasTmdbKey || hasTvdbKey) && (
@@ -314,6 +400,7 @@ try {
               privacy_level={list.privacy_level}
               item_count={list.item_count}
               preview_posters={list.preview_posters}
+              is_dynamic={list.is_dynamic}
             />
             {!list.is_watchlist && <button
               class="delete-list-btn absolute top-3 right-3 p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer z-10"
@@ -342,6 +429,7 @@ try {
               privacy_level={list.privacy_level}
               item_count={list.item_count}
               preview_posters={list.preview_posters}
+              is_dynamic={list.is_dynamic}
               username={list.username}
             />
           ))}
@@ -399,6 +487,93 @@ try {
   document.getElementById('open-create-modal-btn')?.addEventListener('click', () => {
     newListMenu?.classList.add('hidden');
     openModal();
+  });
+
+
+  // Dynamic list creation: genre chips depend on the media type (TMDB has
+  // separate movie/TV genre vocabularies); values sent are English names.
+  const DYNAMIC_GENRES = {
+    movie: ['Action','Adventure','Animation','Comedy','Crime','Documentary','Drama','Family','Fantasy','History','Horror','Music','Mystery','Romance','Science Fiction','Thriller','War','Western'],
+    series: ['Action & Adventure','Animation','Comedy','Crime','Documentary','Drama','Family','Kids','Mystery','News','Reality','Sci-Fi & Fantasy','Soap','Talk','War & Politics','Western'],
+  };
+  const dynamicModal = document.getElementById('dynamic-modal');
+  const dynamicForm = document.getElementById('dynamic-form');
+  const dynamicError = document.getElementById('dynamic-error');
+
+  function renderGenreChips(containerId, mediaType, group) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    el.innerHTML = DYNAMIC_GENRES[mediaType].map((g) => `
+      <label class="cursor-pointer">
+        <input type="checkbox" name="${group}" value="${g}" class="sr-only peer" />
+        <span class="inline-block px-2.5 py-1 rounded-full border border-zinc-700 text-xs text-zinc-400 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">${g}</span>
+      </label>`).join('');
+  }
+  function renderDynamicGenres() {
+    const mediaType = document.getElementById('dynamic-media-type')?.value || 'movie';
+    renderGenreChips('dynamic-genres', mediaType, 'dynamic-genre');
+    renderGenreChips('dynamic-exclude-genres', mediaType, 'dynamic-exclude-genre');
+  }
+  document.getElementById('dynamic-media-type')?.addEventListener('change', renderDynamicGenres);
+  renderDynamicGenres();
+
+  function closeDynamicModal() {
+    dynamicModal?.classList.add('hidden');
+    dynamicForm?.reset();
+    renderDynamicGenres();
+    dynamicError?.classList.add('hidden');
+  }
+  document.getElementById('open-dynamic-modal-btn')?.addEventListener('click', () => {
+    newListMenu?.classList.add('hidden');
+    dynamicModal?.classList.remove('hidden');
+    document.getElementById('dynamic-name')?.focus();
+  });
+  document.getElementById('dynamic-cancel-btn')?.addEventListener('click', closeDynamicModal);
+  document.getElementById('dynamic-modal-backdrop')?.addEventListener('click', closeDynamicModal);
+
+  dynamicForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submit = document.getElementById('dynamic-submit-btn');
+    const num = (id) => {
+      const v = document.getElementById(id)?.value;
+      return v === '' || v == null ? null : Number(v);
+    };
+    const checked = (group) => [...dynamicForm.querySelectorAll(`input[name="${group}"]:checked`)].map((i) => i.value);
+    submit.disabled = true;
+    dynamicError?.classList.add('hidden');
+    try {
+      const res = await fetch('/api/proxy/lists/dynamic', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({
+          name: document.getElementById('dynamic-name').value.trim(),
+          refresh_interval_hours: num('dynamic-interval') || 24,
+          filters: {
+            media_type: document.getElementById('dynamic-media-type').value,
+            genres: checked('dynamic-genre'),
+            exclude_genres: checked('dynamic-exclude-genre'),
+            min_rating: num('dynamic-min-rating'),
+            year_from: num('dynamic-year-from'),
+            year_to: num('dynamic-year-to'),
+            exclude_watched: document.getElementById('dynamic-exclude-watched').checked,
+            sort_by: document.getElementById('dynamic-sort').value,
+            limit: num('dynamic-limit') || 50,
+          },
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(typeof err.detail === 'string' ? err.detail : m.lists_dynamic_create_failed());
+      }
+      const list = await res.json();
+      window.location.href = `/list/${list.id}`;
+    } catch (err) {
+      if (dynamicError) {
+        dynamicError.textContent = err.message || m.lists_dynamic_create_failed();
+        dynamicError.classList.remove('hidden');
+      }
+      submit.disabled = false;
+    }
   });
 
   // Remote imports share one modal, with copy and endpoint swapped per provider.

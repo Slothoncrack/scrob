@@ -43,6 +43,8 @@ class List(Base):
 
     user  : Mapped["User"]         = relationship(back_populates="lists")
     items : Mapped[list["ListItem"]] = relationship(back_populates="list", cascade="all, delete-orphan")
+    # Set when this is a dynamic (filter-defined, auto-refreshing) list.
+    dynamic_config : Mapped[Optional["DynamicListConfig"]] = relationship(back_populates="list", cascade="all, delete-orphan", uselist=False)
 
     __table_args__ = (
         Index(

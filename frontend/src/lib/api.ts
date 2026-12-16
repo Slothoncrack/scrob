@@ -302,6 +302,28 @@ export interface ListRemoval {
   media: { id: number; title: string; media_type: string; year: string | null; poster_path: string | null };
 }
 
+export interface DynamicListFilters {
+  media_type: "movie" | "series";
+  genres: string[];
+  exclude_genres: string[];
+  min_rating: number | null;
+  max_rating: number | null;
+  min_votes: number;
+  year_from: number | null;
+  year_to: number | null;
+  exclude_watched: boolean;
+  sort_by: "popularity" | "rating" | "newest" | "oldest" | "title";
+  limit: number;
+}
+
+export interface DynamicListConfig {
+  filters: DynamicListFilters;
+  refresh_interval_hours: number;
+  enabled: boolean;
+  last_refreshed_at: string | null;
+  last_error: string | null;
+}
+
 export interface UserList {
   auto_remove_watched: boolean;
   auto_remove_include_earlier: boolean;
@@ -312,6 +334,8 @@ export interface UserList {
   // The user's native watchlist: every service's watchlist syncs with it,
   // and it can't be deleted.
   is_watchlist?: boolean;
+  is_dynamic?: boolean;
+  dynamic?: DynamicListConfig | null;
   item_count: number;
   created_at: string;
   updated_at: string;
@@ -1693,6 +1717,10 @@ export const api = {
       get<{ lists: PublicList[] }>("/lists/public", undefined, token),
     create: (body: { name: string; description?: string; privacy_level?: PrivacyLevel }, token: string) =>
       post<UserList>("/lists", body, token),
+    createDynamic: (body: { name: string; description?: string; privacy_level?: PrivacyLevel; filters: Partial<DynamicListFilters>; refresh_interval_hours?: number }, token: string) =>
+      post<UserList & { refresh_error: string | null }>("/lists/dynamic", body, token),
+    refreshDynamic: (id: number, token: string) =>
+      post<{ list_id: number; item_count: number }>(`/lists/${id}/dynamic/refresh`, {}, token),
     get: (id: number, token?: string) =>
       get<ListDetail>(`/lists/${id}`, undefined, token),
     update: (id: number, body: { name?: string; description?: string; privacy_level?: PrivacyLevel }, token: string) =>

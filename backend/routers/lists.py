@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from urllib.parse import unquote
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy import select, delete, func, and_, or_
@@ -28,6 +28,8 @@ from routers.media import enrich_with_state, require_anon_nav_allowed
 from core.enrichment import is_unmapped_tvdb_episode, create_media_safely, get_or_create_tvdb_series_media
 from core.identity import find_media, find_show
 from core.native_watchlist import get_or_create_watchlist, reset_watchlist_baselines
+from core.dynamic_lists import DynamicFilters, format_dynamic_config, refresh_dynamic_list
+from models.dynamic_list import DynamicListConfig
 from core.timeutil import utcnow
 from core.translations import (
     apply_media_translations,
@@ -121,6 +123,10 @@ def _format_list(lst: ListModel) -> dict:
         "is_watchlist": lst.is_watchlist,
         "auto_remove_watched": lst.auto_remove_watched,
         "auto_remove_include_earlier": lst.auto_remove_include_earlier,
+        # __dict__ avoids a lazy load (MissingGreenlet) on paths that did
+        # not eager-load the config; those lists simply report static.
+        "is_dynamic": lst.__dict__.get("dynamic_config") is not None,
+        "dynamic": format_dynamic_config(lst.__dict__.get("dynamic_config")),
         "item_count": len(lst.items),
         "created_at": lst.created_at.isoformat(),
         "updated_at": lst.updated_at.isoformat(),
@@ -194,7 +200,7 @@ async def get_public_lists(
         result = await db.execute(
             select(ListModel, User.username)
             .join(User, User.id == ListModel.user_id)
-            .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show))
+            .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show), selectinload(ListModel.dynamic_config))
             .where(ListModel.privacy_level == PrivacyLevel.public)
             .order_by(ListModel.updated_at.desc())
             .limit(60)
@@ -223,7 +229,7 @@ async def get_public_lists(
     result = await db.execute(
         select(ListModel, User.username)
         .join(User, User.id == ListModel.user_id)
-        .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show))
+        .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show), selectinload(ListModel.dynamic_config))
         .where(visibility, ListModel.user_id != current_user.id)
         .order_by(func.random())
         .limit(3)
@@ -258,7 +264,7 @@ async def get_lists(
                            "auto_remove_include_earlier": lst.auto_remove_include_earlier} for lst in rows]}
     result = await db.execute(
         select(ListModel)
-        .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show))
+        .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show), selectinload(ListModel.dynamic_config))
         .where(ListModel.user_id == current_user.id)
         .order_by(ListModel.is_watchlist.desc(), ListModel.updated_at.desc())
     )
@@ -278,7 +284,7 @@ async def get_watchlist(
     await db.commit()
     result = await db.execute(
         select(ListModel)
-        .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show))
+        .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show), selectinload(ListModel.dynamic_config))
         .where(ListModel.id == watchlist.id)
     )
     return _format_list(result.scalar_one())
@@ -310,6 +316,153 @@ async def create_list(
         "updated_at": lst.updated_at.isoformat(),
         "preview_posters": [],
     }
+
+
+
+class DynamicListCreate(BaseModel):
+    name: str
+    description: Optional[str] = None
+    privacy_level: PrivacyLevel = PrivacyLevel.private
+    filters: DynamicFilters = Field(default_factory=DynamicFilters)
+    refresh_interval_hours: int = Field(default=24, ge=1, le=720)
+
+
+class DynamicListUpdate(BaseModel):
+    filters: Optional[DynamicFilters] = None
+    refresh_interval_hours: Optional[int] = Field(default=None, ge=1, le=720)
+    enabled: Optional[bool] = None
+
+
+async def _user_tmdb_key(db: AsyncSession, user_id: int) -> Optional[str]:
+    settings = (
+        await db.execute(select(UserSettings).where(UserSettings.user_id == user_id))
+    ).scalar_one_or_none()
+    return settings.tmdb_api_key if settings else None
+
+
+async def _owned_list(db: AsyncSession, list_id: int, user: User) -> ListModel:
+    result = await db.execute(
+        select(ListModel)
+        .options(selectinload(ListModel.items), selectinload(ListModel.dynamic_config))
+        .where(ListModel.id == list_id)
+    )
+    lst = result.scalar_one_or_none()
+    if lst is None or lst.user_id != user.id:
+        raise HTTPException(status_code=404, detail="List not found")
+    return lst
+
+
+async def _refresh_or_report(db: AsyncSession, lst: ListModel, config: DynamicListConfig) -> Optional[str]:
+    """Refresh now; return an error message instead of raising, so creating
+    or reconfiguring a list still succeeds when TMDB is unreachable - the
+    scheduler retries on the configured interval."""
+    try:
+        await refresh_dynamic_list(db, lst, config, api_key=await _user_tmdb_key(db, lst.user_id))
+        return None
+    except Exception as exc:
+        logger.exception("Dynamic list %s refresh failed", lst.id)
+        return str(exc)
+
+
+@router.post("/dynamic", status_code=201)
+async def create_dynamic_list(
+    body: DynamicListCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    """Create a dynamic list: items are generated from ``filters`` now and
+    refreshed every ``refresh_interval_hours`` (e.g. thriller movies rated
+    8.0+, released after 2010, excluding watched titles)."""
+    lst = ListModel(
+        user_id=current_user.id,
+        name=body.name,
+        description=body.description,
+        privacy_level=body.privacy_level,
+    )
+    db.add(lst)
+    await db.flush()
+    config = DynamicListConfig(
+        list_id=lst.id,
+        filters=body.filters.model_dump(),
+        refresh_interval_hours=body.refresh_interval_hours,
+    )
+    db.add(config)
+    await db.commit()
+    refresh_error = await _refresh_or_report(db, lst, config)
+    await db.refresh(lst)
+    result = await db.execute(
+        select(ListModel)
+        .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show),
+                 selectinload(ListModel.dynamic_config))
+        .where(ListModel.id == lst.id)
+    )
+    return {**_format_list(result.scalar_one()), "refresh_error": refresh_error}
+
+
+@router.put("/{list_id}/dynamic")
+async def update_dynamic_list(
+    list_id: int,
+    body: DynamicListUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    """Attach dynamic filters to a list (converting it) or update them,
+    then refresh immediately."""
+    lst = await _owned_list(db, list_id, current_user)
+    if lst.is_watchlist:
+        raise HTTPException(status_code=400, detail="The watchlist cannot be a dynamic list")
+    config = lst.dynamic_config
+    if config is None:
+        config = DynamicListConfig(
+            list_id=lst.id,
+            filters=(body.filters or DynamicFilters()).model_dump(),
+            refresh_interval_hours=body.refresh_interval_hours or 24,
+            enabled=body.enabled if body.enabled is not None else True,
+        )
+        db.add(config)
+    else:
+        if body.filters is not None:
+            config.filters = body.filters.model_dump()
+        if body.refresh_interval_hours is not None:
+            config.refresh_interval_hours = body.refresh_interval_hours
+        if body.enabled is not None:
+            config.enabled = body.enabled
+    await db.commit()
+    refresh_error = await _refresh_or_report(db, lst, config)
+    return {**_format_list(lst), "refresh_error": refresh_error}
+
+
+@router.delete("/{list_id}/dynamic")
+async def delete_dynamic_list(
+    list_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    """Stop auto-refreshing; the current items stay as a static list."""
+    lst = await _owned_list(db, list_id, current_user)
+    if lst.dynamic_config is None:
+        raise HTTPException(status_code=404, detail="List is not dynamic")
+    await db.delete(lst.dynamic_config)
+    await db.commit()
+    lst.dynamic_config = None
+    return _format_list(lst)
+
+
+@router.post("/{list_id}/dynamic/refresh")
+async def refresh_dynamic_list_now(
+    list_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user_or_api_key),
+):
+    lst = await _owned_list(db, list_id, current_user)
+    if lst.dynamic_config is None:
+        raise HTTPException(status_code=404, detail="List is not dynamic")
+    try:
+        return await refresh_dynamic_list(
+            db, lst, lst.dynamic_config, api_key=await _user_tmdb_key(db, lst.user_id)
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Dynamic list refresh failed: {exc}")
 
 
 # Remote list imports run as background jobs: the POST validates the source,
@@ -428,7 +581,7 @@ async def _begin_import(db: AsyncSession, user: User, lst: ListModel, produce, p
 
     result = await db.execute(
         select(ListModel)
-        .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show))
+        .options(selectinload(ListModel.items).selectinload(ListItem.media).selectinload(Media.show), selectinload(ListModel.dynamic_config))
         .where(ListModel.id == lst.id)
     )
     return {**_format_list(result.scalar_one()), "import": _public_import_job(job)}
@@ -1006,7 +1159,8 @@ async def get_list(
         .options(
             selectinload(ListModel.items)
             .selectinload(ListItem.media)
-            .selectinload(Media.show)
+            .selectinload(Media.show),
+            selectinload(ListModel.dynamic_config),
         )
         .where(ListModel.id == list_id)
     )
@@ -1146,7 +1300,7 @@ async def update_list(
 
     result = await db.execute(
         select(ListModel)
-        .options(selectinload(ListModel.items))
+        .options(selectinload(ListModel.items), selectinload(ListModel.dynamic_config))
         .where(ListModel.id == list_id)
     )
     lst = result.scalar_one()

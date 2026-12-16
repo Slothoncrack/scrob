@@ -42,6 +42,7 @@ Scrob syncs your libraries from **Jellyfin**, **Plex**, **Emby**, **Nuvio**, **A
 - [Simkl Synchronization](#simkl-synchronization)
 - [MDBList Synchronization](#mdblist-synchronization)
 - [Watchlist](#watchlist)
+- [Dynamic Lists](#dynamic-lists)
 - [Webhooks](#webhooks-real-time-scrobbling)
   - [Jellyfin](#jellyfin)
   - [Plex](#plex)
@@ -69,6 +70,7 @@ Scrob syncs your libraries from **Jellyfin**, **Plex**, **Emby**, **Nuvio**, **A
 - **Rewatches**: Start a rewatch on any show and Scrob tracks progress for that cycle separately, without touching your original watch history.
 - **Watchlist**: One watchlist that Plex, Trakt, MDBList and Simkl all sync with, so a title added on any of them shows up once and reaches the others. See [Watchlist](#watchlist).
 - **Personal lists**: Create and curate lists of movies and shows. Mark them public to share with other users on the same instance.
+- **Dynamic lists**: Define a list by filters instead of by hand - e.g. thriller movies rated 8.0+, released after 2010, excluding watched titles - and Scrob refreshes its contents automatically on your chosen schedule (hourly to monthly). Because the result is a regular list, it shows up everywhere lists do, including Kodi and list sync, with no manual maintenance.
 - **Comments**: Leave comments on movies, shows, seasons, and episodes.
 - **Social**: Follow other users and see their activity.
 - **Release schedule**: Movie pages show the full release schedule - theatrical, digital, and physical dates - sourced from TMDB.
@@ -567,6 +569,19 @@ The manual **Push** action sends the complete enabled watched-history and rating
 The manual **Push** action sends the complete enabled watched or ratings snapshot and reconciles the watchlist. MDBList pagination follows `next_cursor` and requests the documented maximum of 1,000 items per page.
 
 **Auto Pull** and **Auto Push** can run independently every 15 minutes, 30 minutes, 1 hour, 3 hours, 6 hours, 12 hours, 24 hours, or 48 hours.
+
+## Dynamic Lists
+
+A dynamic list is defined by filters rather than by picking titles one by one. Create one from **Lists → New List → Dynamic List** and choose:
+
+- **Media type** (movies or shows) and **genres** to include (any of) or exclude
+- **Minimum rating**, **release year range**, sort order and maximum item count
+- **Exclude watched** (on by default), so titles drop off as you watch them and new matches take their place
+- **Refresh interval** in hours (default: daily)
+
+Scrob runs the filters against TMDB Discover, materializes the result as a regular list, and re-runs it on schedule. Titles that stop matching (watched, rating dropped below your threshold) are removed; new matches are added. You can also refresh immediately from the list page. Since the result is an ordinary list, everything that works with lists - the web UI, Kodi, Trakt/MDBList list sync, exports - works with dynamic lists unchanged, with no pay-capped tiers and no manual upkeep.
+
+API: `POST /lists/dynamic` creates one (`{name, filters: {media_type, genres, exclude_genres, min_rating, year_from, year_to, exclude_watched, sort_by, limit}, refresh_interval_hours}`), `PUT /lists/{id}/dynamic` attaches or updates filters on an existing list, `POST /lists/{id}/dynamic/refresh` refreshes now, and `DELETE /lists/{id}/dynamic` stops auto-refreshing while keeping the current items as a static list.
 
 ## Watchlist
 

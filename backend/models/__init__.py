@@ -34,6 +34,7 @@ from .oauth_device import OAuthDeviceGrant
 from .external_rating import ExternalRating
 from .oidc_identity import OidcIdentity
 from .saved_filter import SavedFilter
+from .dynamic_list import DynamicListConfig
 
 __all__ = [
     "ExternalRating",
@@ -68,5 +69,5 @@ __all__ = [
     "PlexPendingPush",
     "ConnectionPushState",
     "OAuthDeviceGrant",
-    "OidcIdentity", "SavedFilter",
+    "OidcIdentity", "SavedFilter", "DynamicListConfig",
 ]

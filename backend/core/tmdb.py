@@ -528,7 +528,10 @@ async def discover_movies(
     genre_ids: list[int] | None = None,  # OR'd via TMDB's "|" syntax; takes priority over genre_id if both given
     without_genre_ids: list[int] | None = None,  # genres to leave out; any match excludes ("|" = OR)
     year: int | None = None,
+    year_from: int | None = None,
+    year_to: int | None = None,
     min_rating: float | None = None,
+    max_rating: float | None = None,
     vote_count_min: int | None = None,
     vote_count_max: int | None = None,
     sort_by: str = "popularity.desc",
@@ -553,8 +556,14 @@ async def discover_movies(
         params["without_genres"] = "|".join(str(g) for g in without_genre_ids)
     if year:
         params["primary_release_year"] = year
+    if year_from:
+        params["primary_release_date.gte"] = f"{year_from}-01-01"
+    if year_to:
+        params["primary_release_date.lte"] = f"{year_to}-12-31"
     if min_rating:
         params["vote_average.gte"] = min_rating
+    if max_rating is not None:
+        params["vote_average.lte"] = max_rating
     if vote_count_max is not None:
         params["vote_count.lte"] = vote_count_max
     if watch_provider_id is not None:
@@ -575,7 +584,10 @@ async def discover_shows(
     genre_ids: list[int] | None = None,  # OR'd via TMDB's "|" syntax; takes priority over genre_id if both given
     without_genre_ids: list[int] | None = None,  # genres to leave out; any match excludes ("|" = OR)
     year: int | None = None,
+    year_from: int | None = None,
+    year_to: int | None = None,
     min_rating: float | None = None,
+    max_rating: float | None = None,
     vote_count_min: int | None = None,
     vote_count_max: int | None = None,
     sort_by: str = "popularity.desc",
@@ -602,8 +614,14 @@ async def discover_shows(
         params["without_genres"] = "|".join(str(g) for g in without_genre_ids)
     if year:
         params["first_air_date_year"] = year
+    if year_from:
+        params["first_air_date.gte"] = f"{year_from}-01-01"
+    if year_to:
+        params["first_air_date.lte"] = f"{year_to}-12-31"
     if min_rating:
         params["vote_average.gte"] = min_rating
+    if max_rating is not None:
+        params["vote_average.lte"] = max_rating
     if vote_count_max is not None:
         params["vote_count.lte"] = vote_count_max
     if status is not None:

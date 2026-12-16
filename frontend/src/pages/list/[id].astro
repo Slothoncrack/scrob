@@ -109,6 +109,11 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
                   {m.privacy_public_short()}
                 </span>
               )}
+              {list.is_dynamic && (
+                <span class="text-[10px] font-black text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-full uppercase tracking-widest">
+                  {m.list_dynamic_badge()}
+                </span>
+              )}
               {list.privacy_level === "friends_only" && (
                 <span id="list-privacy-badge" class="text-[10px] font-black text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-full uppercase tracking-widest">
                   {m.privacy_friends_short()}
@@ -135,6 +140,13 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
             )}
             {list.is_owner && (
               <>
+                {list.is_dynamic && <button
+                  id="refresh-dynamic-btn"
+                  class="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl transition-all text-sm cursor-pointer disabled:opacity-50"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                  <span id="refresh-dynamic-label">{m.list_dynamic_refresh()}</span>
+                </button>}
                 {!list.is_watchlist && <button
                   id="edit-list-btn"
                   class="flex items-center gap-2 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold rounded-xl transition-all text-sm border border-zinc-700 cursor-pointer"
@@ -278,8 +290,8 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
         </details>
       )}
 
-      <!-- Add Items Search (owner only) -->
-      {list.is_owner && (
+      <!-- Add Items Search (owner only; dynamic lists are filter-driven) -->
+      {list.is_owner && !list.is_dynamic && (
       <details class="mb-10 group bg-zinc-900/40 border border-zinc-800/60 rounded-2xl">
         <summary class="flex items-center justify-between px-5 py-4 cursor-pointer list-none select-none">
           <div class="flex items-center gap-2.5">
@@ -456,6 +468,7 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
                 privacy_level={l.privacy_level}
                 item_count={l.item_count}
                 preview_posters={l.preview_posters}
+                is_dynamic={l.is_dynamic}
               />
             ))}
           </div>
@@ -475,6 +488,7 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
                 privacy_level={l.privacy_level}
                 item_count={l.item_count}
                 preview_posters={l.preview_posters}
+                is_dynamic={l.is_dynamic}
                 username={l.username}
               />
             ))}
@@ -518,6 +532,30 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
     }
     return `/api/proxy/media/image/${size}${path.startsWith('/') ? path : '/' + path}`;
   }
+
+  // --- Dynamic list refresh ---
+  document.getElementById('refresh-dynamic-btn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('refresh-dynamic-btn');
+    const label = document.getElementById('refresh-dynamic-label');
+    btn.disabled = true;
+    if (label) label.textContent = m.list_dynamic_refreshing();
+    try {
+      const res = await fetch(`/api/proxy/lists/${listId}/dynamic/refresh`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(typeof err.detail === 'string' ? err.detail : m.list_dynamic_refresh_failed());
+      }
+      window.location.reload();
+    } catch (err) {
+      btn.disabled = false;
+      if (label) label.textContent = m.list_dynamic_refresh();
+      (window as any).showAlert?.(m.list_dynamic_refresh_failed(), err.message);
+    }
+  });
+
   // --- Edit list ---
   const editModal = document.getElementById('edit-modal');
   const editForm = document.getElementById('edit-form');

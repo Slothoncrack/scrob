@@ -140,6 +140,12 @@ async def _auto_sync_scheduler():
                 except Exception:
                     log.exception("List auto-removal failed")
                     await db.rollback()
+                try:
+                    from core.dynamic_lists import refresh_due_dynamic_lists
+                    await refresh_due_dynamic_lists(db)
+                except Exception:
+                    log.exception("Dynamic list refresh failed")
+                    await db.rollback()
                 if datetime.now(timezone.utc).replace(tzinfo=None) - last_prune >= timedelta(hours=1):
                     last_prune = datetime.now(timezone.utc).replace(tzinfo=None)
                     try:
