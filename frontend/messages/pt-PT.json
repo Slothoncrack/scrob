@@ -2478,5 +2478,9 @@
   "list_dynamic_cast_ids": "Cast TMDB IDs (comma-separated)",
   "list_dynamic_company_ids": "Company TMDB IDs (comma-separated)",
   "list_dynamic_network_ids": "Network TMDB IDs (comma-separated)",
-  "list_dynamic_advanced_hint": "More Discover filters (crew, monetization, release type, TV status…) are available via the API."
+  "list_dynamic_advanced_hint": "More Discover filters (crew, monetization, release type, TV status…) are available via the API.",
+  "list_dynamic_filters": "Dynamic list filters",
+  "list_dynamic_sort_most_voted": "Most voted",
+  "list_dynamic_sort_revenue": "Highest revenue",
+  "lists_dynamic_update_failed": "Failed to update dynamic list filters"
 }

@@ -1,0 +1,99 @@
+---
+import { m } from "../paraglide/messages.js";
+
+// Filter fields shared by the dynamic-list create modal (lists.astro) and
+// the edit dialog (list/[id].astro). `prefix` namespaces every field id and
+// checkbox group; src/lib/dynamicListForm.ts reads/writes them by prefix.
+interface Props {
+  prefix: string;
+}
+const { prefix } = Astro.props;
+const inputClass = "w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all";
+const labelClass = "block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2";
+---
+
+<div>
+  <label for={`${prefix}-media-type`} class={labelClass}>{m.list_dynamic_media_type()}</label>
+  <select id={`${prefix}-media-type`} class={inputClass}>
+    <option value="movie">{m.common_movies()}</option>
+    <option value="series">{m.common_shows()}</option>
+  </select>
+</div>
+<div>
+  <label class={labelClass}>{m.list_dynamic_genres()}</label>
+  <div id={`${prefix}-genres`} class="flex flex-wrap gap-1.5"></div>
+</div>
+<div>
+  <label class={labelClass}>{m.list_dynamic_exclude_genres()}</label>
+  <div id={`${prefix}-exclude-genres`} class="flex flex-wrap gap-1.5"></div>
+</div>
+<div class="grid grid-cols-3 gap-3">
+  <div>
+    <label for={`${prefix}-min-rating`} class={labelClass}>{m.list_dynamic_min_rating()}</label>
+    <input type="number" id={`${prefix}-min-rating`} min="0" max="10" step="0.1" placeholder="8.0" class={inputClass} />
+  </div>
+  <div>
+    <label for={`${prefix}-year-from`} class={labelClass}>{m.list_dynamic_year_from()}</label>
+    <input type="number" id={`${prefix}-year-from`} min="1900" max="2100" placeholder="2010" class={inputClass} />
+  </div>
+  <div>
+    <label for={`${prefix}-year-to`} class={labelClass}>{m.list_dynamic_year_to()}</label>
+    <input type="number" id={`${prefix}-year-to`} min="1900" max="2100" class={inputClass} />
+  </div>
+</div>
+<div class="grid grid-cols-3 gap-3">
+  <div>
+    <label for={`${prefix}-sort`} class={labelClass}>{m.sort_by()}</label>
+    <select id={`${prefix}-sort`} class={inputClass}>
+      <option value="popularity">{m.list_dynamic_sort_popularity()}</option>
+      <option value="rating">{m.list_dynamic_sort_rating()}</option>
+      <option value="newest">{m.list_dynamic_sort_newest()}</option>
+      <option value="oldest">{m.list_dynamic_sort_oldest()}</option>
+      <option value="title">{m.list_dynamic_sort_title()}</option>
+      <option value="most_voted">{m.list_dynamic_sort_most_voted()}</option>
+      <option value="revenue">{m.list_dynamic_sort_revenue()}</option>
+    </select>
+  </div>
+  <div>
+    <label for={`${prefix}-limit`} class={labelClass}>{m.list_dynamic_limit()}</label>
+    <input type="number" id={`${prefix}-limit`} min="1" max="200" value="50" class={inputClass} />
+  </div>
+  <div>
+    <label for={`${prefix}-interval`} class={labelClass}>{m.list_dynamic_refresh_interval()}</label>
+    <input type="number" id={`${prefix}-interval`} min="1" max="720" value="24" class={inputClass} />
+  </div>
+</div>
+
+<div>
+  <label class={labelClass}>{m.list_dynamic_awards()}</label>
+  <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm text-zinc-300">
+    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name={`${prefix}-award`} value="academy_award_winner" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_academy()}</label>
+    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name={`${prefix}-award`} value="bafta_nominee" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_bafta()}</label>
+    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name={`${prefix}-award`} value="golden_globe" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_golden_globe()}</label>
+    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name={`${prefix}-award`} value="palme_dor" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_palme()}</label>
+    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name={`${prefix}-award`} value="emmy_nominee" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_emmy()}</label>
+  </div>
+</div>
+<div class="grid grid-cols-3 gap-3">
+  <div><label for={`${prefix}-language`} class={labelClass}>{m.list_dynamic_original_language()}</label><input type="text" id={`${prefix}-language`} maxlength="3" placeholder="de" class={inputClass} /></div>
+  <div><label for={`${prefix}-origin`} class={labelClass}>{m.list_dynamic_origin_country()}</label><input type="text" id={`${prefix}-origin`} maxlength="2" placeholder="DE" class={inputClass} /></div>
+  <div><label for={`${prefix}-watch-region`} class={labelClass}>{m.list_dynamic_watch_region()}</label><input type="text" id={`${prefix}-watch-region`} maxlength="2" placeholder="DE" class={inputClass} /></div>
+</div>
+<div class="grid grid-cols-2 gap-3">
+  <div><label for={`${prefix}-runtime-min`} class={labelClass}>{m.list_dynamic_runtime_min()}</label><input type="number" id={`${prefix}-runtime-min`} min="0" class={inputClass} /></div>
+  <div><label for={`${prefix}-runtime-max`} class={labelClass}>{m.list_dynamic_runtime_max()}</label><input type="number" id={`${prefix}-runtime-max`} min="0" class={inputClass} /></div>
+  <div><label for={`${prefix}-cert-country`} class={labelClass}>{m.list_dynamic_certification_country()}</label><input type="text" id={`${prefix}-cert-country`} maxlength="2" placeholder="DE" class={inputClass} /></div>
+  <div><label for={`${prefix}-cert-max`} class={labelClass}>{m.list_dynamic_certification_max()}</label><input type="text" id={`${prefix}-cert-max`} placeholder="FSK 12" class={inputClass} /></div>
+</div>
+<div class="grid grid-cols-2 gap-3">
+  <div><label for={`${prefix}-providers`} class={labelClass}>{m.list_dynamic_watch_providers()}</label><input type="text" id={`${prefix}-providers`} placeholder="8, 337" class={inputClass} /></div>
+  <div><label for={`${prefix}-keywords`} class={labelClass}>{m.list_dynamic_keyword_ids()}</label><input type="text" id={`${prefix}-keywords`} class={inputClass} /></div>
+  <div><label for={`${prefix}-cast`} class={labelClass}>{m.list_dynamic_cast_ids()}</label><input type="text" id={`${prefix}-cast`} class={inputClass} /></div>
+  <div><label for={`${prefix}-companies`} class={labelClass}>{m.list_dynamic_company_ids()}</label><input type="text" id={`${prefix}-companies`} class={inputClass} /></div>
+  <div><label for={`${prefix}-networks`} class={labelClass}>{m.list_dynamic_network_ids()}</label><input type="text" id={`${prefix}-networks`} class={inputClass} /></div>
+</div>
+<p class="text-xs text-zinc-500">{m.list_dynamic_advanced_hint()}</p>
+<label class="flex items-center gap-3 text-sm text-zinc-300 cursor-pointer">
+  <input type="checkbox" id={`${prefix}-exclude-watched`} checked class="w-4 h-4 accent-blue-600" />
+  {m.list_dynamic_exclude_watched()}
+</label>

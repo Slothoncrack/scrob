@@ -3,6 +3,7 @@ import Base from "../../layouts/Base.astro";
 import MediaCard from "../../components/MediaCard.astro";
 import ListCard from "../../components/ListCard.astro";
 import SortButton from "../../components/SortButton.astro";
+import DynamicListFilterFields from "../../components/DynamicListFilterFields.astro";
 import { api, type ListDetail, type UserList, type PublicList, type MediaItem } from "../../lib/api";
 import { publicOrigin } from "../../lib/publicOrigin";
 import { m } from "../../paraglide/messages.js";
@@ -174,7 +175,7 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
       <!-- Edit Modal -->
       <div id="edit-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
         <div id="edit-backdrop" class="absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
-        <div class="relative bg-zinc-900 border border-zinc-800 rounded-3xl p-8 w-full max-w-md shadow-2xl">
+        <div class={`relative bg-zinc-900 border border-zinc-800 rounded-3xl p-8 w-full shadow-2xl ${list.is_dynamic ? "max-w-lg max-h-[90vh] overflow-y-auto" : "max-w-md"}`}>
           <h2 class="text-xl font-black text-zinc-100 mb-6">{m.list_edit()}</h2>
           <form id="edit-form" class="space-y-4">
             <div>
@@ -234,6 +235,13 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
                 </label>
               </div>
             </div>
+            {list.is_dynamic && list.dynamic && (
+              <div class="space-y-4 border-t border-zinc-800 pt-4" id="edit-dynamic-section" data-dynamic-config={JSON.stringify(list.dynamic)}>
+                <h3 class="text-sm font-black text-zinc-100">{m.list_dynamic_filters()}</h3>
+                <p class="text-sm text-zinc-500">{m.list_dynamic_hint()}</p>
+                <DynamicListFilterFields prefix="edit-dynamic" />
+              </div>
+            )}
             <div id="edit-error" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2"></div>
             <div class="flex gap-3 pt-2">
               <button type="button" id="edit-cancel-btn" class="flex-1 px-4 py-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold rounded-xl transition-all text-sm cursor-pointer">{m.common_cancel()}</button>
@@ -502,6 +510,7 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
 <script>
   import { m } from '../../paraglide/messages.js';
   import { formatRating } from '../../lib/format';
+  import { initDynamicFilterForm, prefillDynamicFilterForm, collectDynamicFilters, dynamicRefreshInterval, dynamicApiError } from '../../lib/dynamicListForm';
 
   const token = (window as any).__AUTH_TOKEN__ ?? '';
   const listId = document.getElementById('list-page')?.dataset.listId;
@@ -562,7 +571,19 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
   const editError = document.getElementById('edit-error');
   const editSubmitBtn = document.getElementById('edit-submit-btn');
 
+  // Dynamic lists edit their filters in the same dialog, pre-filled from
+  // the stored config embedded in the section's data attribute.
+  const editDynamicSection = document.getElementById('edit-dynamic-section');
+  let editDynamicConfig = null;
+  if (editDynamicSection) {
+    try { editDynamicConfig = JSON.parse(editDynamicSection.dataset.dynamicConfig || 'null'); } catch { editDynamicConfig = null; }
+    initDynamicFilterForm('edit-dynamic');
+    if (editDynamicConfig) prefillDynamicFilterForm('edit-dynamic', editDynamicConfig);
+  }
+
   document.getElementById('edit-list-btn')?.addEventListener('click', () => {
+    // Re-prefill on every open so a cancelled edit doesn't leak into the next.
+    if (editDynamicConfig) prefillDynamicFilterForm('edit-dynamic', editDynamicConfig);
     editModal.classList.remove('hidden');
     document.getElementById('edit-name').focus();
   });
@@ -595,6 +616,33 @@ const sonarrUrl = `${origin}/api/proxy/sonarr-compat/${list?.id}`;
         throw new Error(err.detail || m.list_update_failed());
       }
       const updated = await res.json();
+
+      if (editDynamicConfig) {
+        const dynRes = await fetch(`/api/proxy/lists/${listId}/dynamic`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({
+            // Start from the stored filters so API-only fields the form
+            // doesn't expose survive the wholesale replace on the server.
+            filters: collectDynamicFilters('edit-dynamic', editDynamicConfig.filters || {}),
+            refresh_interval_hours: dynamicRefreshInterval('edit-dynamic'),
+          }),
+        });
+        if (!dynRes.ok) {
+          const err = await dynRes.json().catch(() => ({}));
+          throw new Error(dynamicApiError(err, m.lists_dynamic_update_failed()));
+        }
+        const dynUpdated = await dynRes.json();
+        if (dynUpdated.refresh_error) {
+          // Filters are saved; only the immediate refresh failed and the
+          // scheduler will retry. Say so, then reload with the new config.
+          (window as any).showAlert?.(m.list_dynamic_refresh_failed(), dynUpdated.refresh_error);
+        }
+        // Items were regenerated from the new filters - reload to show them.
+        window.location.reload();
+        return;
+      }
+
       document.getElementById('list-title-text').textContent = updated.name;
       const descEl = document.getElementById('list-desc');
       if (descEl) descEl.textContent = updated.description || '';

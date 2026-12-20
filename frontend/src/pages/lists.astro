@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import ListCard from "../components/ListCard.astro";
+import DynamicListFilterFields from "../components/DynamicListFilterFields.astro";
 import { api, type UserList, type PublicList } from "../lib/api";
 import { m } from "../paraglide/messages.js";
 export const prerender = false;
@@ -239,89 +240,7 @@ try {
             <label for="dynamic-name" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.lists_name()}</label>
             <input type="text" id="dynamic-name" maxlength="255" required class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
           </div>
-          <div>
-            <label for="dynamic-media-type" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_media_type()}</label>
-            <select id="dynamic-media-type" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
-              <option value="movie">{m.common_movies()}</option>
-              <option value="series">{m.common_shows()}</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_genres()}</label>
-            <div id="dynamic-genres" class="flex flex-wrap gap-1.5"></div>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_exclude_genres()}</label>
-            <div id="dynamic-exclude-genres" class="flex flex-wrap gap-1.5"></div>
-          </div>
-          <div class="grid grid-cols-3 gap-3">
-            <div>
-              <label for="dynamic-min-rating" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_min_rating()}</label>
-              <input type="number" id="dynamic-min-rating" min="0" max="10" step="0.1" placeholder="8.0" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
-            </div>
-            <div>
-              <label for="dynamic-year-from" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_year_from()}</label>
-              <input type="number" id="dynamic-year-from" min="1900" max="2100" placeholder="2010" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
-            </div>
-            <div>
-              <label for="dynamic-year-to" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_year_to()}</label>
-              <input type="number" id="dynamic-year-to" min="1900" max="2100" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
-            </div>
-          </div>
-          <div class="grid grid-cols-3 gap-3">
-            <div>
-              <label for="dynamic-sort" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.sort_by()}</label>
-              <select id="dynamic-sort" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
-                <option value="popularity">{m.list_dynamic_sort_popularity()}</option>
-                <option value="rating">{m.list_dynamic_sort_rating()}</option>
-                <option value="newest">{m.list_dynamic_sort_newest()}</option>
-                <option value="oldest">{m.list_dynamic_sort_oldest()}</option>
-                <option value="title">{m.list_dynamic_sort_title()}</option>
-              </select>
-            </div>
-            <div>
-              <label for="dynamic-limit" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_limit()}</label>
-              <input type="number" id="dynamic-limit" min="1" max="200" value="50" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
-            </div>
-            <div>
-              <label for="dynamic-interval" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_refresh_interval()}</label>
-              <input type="number" id="dynamic-interval" min="1" max="720" value="24" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_awards()}</label>
-            <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm text-zinc-300">
-              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="dynamic-award" value="academy_award_winner" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_academy()}</label>
-              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="dynamic-award" value="bafta_nominee" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_bafta()}</label>
-              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="dynamic-award" value="golden_globe" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_golden_globe()}</label>
-              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="dynamic-award" value="palme_dor" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_palme()}</label>
-              <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="dynamic-award" value="emmy_nominee" class="w-4 h-4 accent-blue-600" />{m.list_dynamic_award_emmy()}</label>
-            </div>
-          </div>
-          <div class="grid grid-cols-3 gap-3">
-            <div><label for="dynamic-language" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_original_language()}</label><input type="text" id="dynamic-language" maxlength="3" placeholder="de" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-            <div><label for="dynamic-origin" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_origin_country()}</label><input type="text" id="dynamic-origin" maxlength="2" placeholder="DE" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-            <div><label for="dynamic-watch-region" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_watch_region()}</label><input type="text" id="dynamic-watch-region" maxlength="2" placeholder="DE" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div><label for="dynamic-runtime-min" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_runtime_min()}</label><input type="number" id="dynamic-runtime-min" min="0" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-            <div><label for="dynamic-runtime-max" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_runtime_max()}</label><input type="number" id="dynamic-runtime-max" min="0" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-            <div><label for="dynamic-cert-country" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_certification_country()}</label><input type="text" id="dynamic-cert-country" maxlength="2" placeholder="DE" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-            <div><label for="dynamic-cert-max" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_certification_max()}</label><input type="text" id="dynamic-cert-max" placeholder="FSK 12" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div><label for="dynamic-providers" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_watch_providers()}</label><input type="text" id="dynamic-providers" placeholder="8, 337" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-            <div><label for="dynamic-keywords" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_keyword_ids()}</label><input type="text" id="dynamic-keywords" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-            <div><label for="dynamic-cast" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_cast_ids()}</label><input type="text" id="dynamic-cast" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-            <div><label for="dynamic-companies" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_company_ids()}</label><input type="text" id="dynamic-companies" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-            <div><label for="dynamic-networks" class="block text-xs font-bold text-zinc-400 uppercase tracking-widest mb-2">{m.list_dynamic_network_ids()}</label><input type="text" id="dynamic-networks" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" /></div>
-          </div>
-          <p class="text-xs text-zinc-500">{m.list_dynamic_advanced_hint()}</p>
-          <label class="flex items-center gap-3 text-sm text-zinc-300 cursor-pointer">
-            <input type="checkbox" id="dynamic-exclude-watched" checked class="w-4 h-4 accent-blue-600" />
-            {m.list_dynamic_exclude_watched()}
-          </label>
+          <DynamicListFilterFields prefix="dynamic" />
           <div id="dynamic-error" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2"></div>
           <div class="flex gap-3 pt-2">
             <button type="button" id="dynamic-cancel-btn" class="flex-1 px-4 py-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold rounded-xl transition-all text-sm cursor-pointer">{m.common_cancel()}</button>
@@ -480,6 +399,7 @@ try {
 <script>
   import { m } from '../paraglide/messages.js';
   import { escapeHtml as esc } from '../lib/format';
+  import { initDynamicFilterForm, renderDynamicGenres, collectDynamicFilters, dynamicRefreshInterval, dynamicApiError } from '../lib/dynamicListForm';
 
   const token = (window as any).__AUTH_TOKEN__ ?? '';
   const modal = document.getElementById('create-modal');
@@ -520,37 +440,17 @@ try {
   });
 
 
-  // Dynamic list creation: genre chips depend on the media type (TMDB has
-  // separate movie/TV genre vocabularies); values sent are English names.
-  const DYNAMIC_GENRES = {
-    movie: ['Action','Adventure','Animation','Comedy','Crime','Documentary','Drama','Family','Fantasy','History','Horror','Music','Mystery','Romance','Science Fiction','Thriller','War','Western'],
-    series: ['Action & Adventure','Animation','Comedy','Crime','Documentary','Drama','Family','Kids','Mystery','News','Reality','Sci-Fi & Fantasy','Soap','Talk','War & Politics','Western'],
-  };
+  // Dynamic list creation: filter fields are shared with the edit dialog
+  // (DynamicListFilterFields + lib/dynamicListForm).
   const dynamicModal = document.getElementById('dynamic-modal');
   const dynamicForm = document.getElementById('dynamic-form');
   const dynamicError = document.getElementById('dynamic-error');
-
-  function renderGenreChips(containerId, mediaType, group) {
-    const el = document.getElementById(containerId);
-    if (!el) return;
-    el.innerHTML = DYNAMIC_GENRES[mediaType].map((g) => `
-      <label class="cursor-pointer">
-        <input type="checkbox" name="${group}" value="${g}" class="sr-only peer" />
-        <span class="inline-block px-2.5 py-1 rounded-full border border-zinc-700 text-xs text-zinc-400 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">${g}</span>
-      </label>`).join('');
-  }
-  function renderDynamicGenres() {
-    const mediaType = document.getElementById('dynamic-media-type')?.value || 'movie';
-    renderGenreChips('dynamic-genres', mediaType, 'dynamic-genre');
-    renderGenreChips('dynamic-exclude-genres', mediaType, 'dynamic-exclude-genre');
-  }
-  document.getElementById('dynamic-media-type')?.addEventListener('change', renderDynamicGenres);
-  renderDynamicGenres();
+  initDynamicFilterForm('dynamic');
 
   function closeDynamicModal() {
     dynamicModal?.classList.add('hidden');
     dynamicForm?.reset();
-    renderDynamicGenres();
+    renderDynamicGenres('dynamic');
     dynamicError?.classList.add('hidden');
   }
   document.getElementById('open-dynamic-modal-btn')?.addEventListener('click', () => {
@@ -564,13 +464,6 @@ try {
   dynamicForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const submit = document.getElementById('dynamic-submit-btn');
-    const num = (id) => {
-      const v = document.getElementById(id)?.value;
-      return v === '' || v == null ? null : Number(v);
-    };
-    const checked = (group) => [...dynamicForm.querySelectorAll(`input[name="${group}"]:checked`)].map((i) => i.value);
-    const ids = (id) => (document.getElementById(id)?.value || '').split(',').map((v) => Number(v.trim())).filter((v) => Number.isInteger(v) && v > 0);
-    const text = (id) => document.getElementById(id)?.value.trim() || null;
     submit.disabled = true;
     dynamicError?.classList.add('hidden');
     try {
@@ -579,36 +472,13 @@ try {
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
           name: document.getElementById('dynamic-name').value.trim(),
-          refresh_interval_hours: num('dynamic-interval') || 24,
-          filters: {
-            media_type: document.getElementById('dynamic-media-type').value,
-            genres: checked('dynamic-genre'),
-            exclude_genres: checked('dynamic-exclude-genre'),
-            min_rating: num('dynamic-min-rating'),
-            year_from: num('dynamic-year-from'),
-            year_to: num('dynamic-year-to'),
-            awards: checked('dynamic-award'),
-            original_language: text('dynamic-language'),
-            origin_countries: text('dynamic-origin') ? [text('dynamic-origin')] : [],
-            watch_region: text('dynamic-watch-region'),
-            watch_provider_ids: ids('dynamic-providers'),
-            keyword_ids: ids('dynamic-keywords'),
-            cast_ids: ids('dynamic-cast'),
-            company_ids: ids('dynamic-companies'),
-            network_ids: ids('dynamic-networks'),
-            runtime_min: num('dynamic-runtime-min'),
-            runtime_max: num('dynamic-runtime-max'),
-            certification_country: text('dynamic-cert-country'),
-            certification_max: text('dynamic-cert-max'),
-            exclude_watched: document.getElementById('dynamic-exclude-watched').checked,
-            sort_by: document.getElementById('dynamic-sort').value,
-            limit: num('dynamic-limit') || 50,
-          },
+          refresh_interval_hours: dynamicRefreshInterval('dynamic'),
+          filters: collectDynamicFilters('dynamic'),
         }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(typeof err.detail === 'string' ? err.detail : m.lists_dynamic_create_failed());
+        throw new Error(dynamicApiError(err, m.lists_dynamic_create_failed()));
       }
       const list = await res.json();
       window.location.href = `/list/${list.id}`;

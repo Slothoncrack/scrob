@@ -1754,6 +1754,8 @@ export const api = {
       post<UserList & { refresh_error: string | null }>("/lists/dynamic", body, token),
     refreshDynamic: (id: number, token: string) =>
       post<{ list_id: number; item_count: number }>(`/lists/${id}/dynamic/refresh`, {}, token),
+    updateDynamic: (id: number, body: { filters?: Partial<DynamicListFilters>; refresh_interval_hours?: number; enabled?: boolean }, token: string) =>
+      put<UserList & { refresh_error: string | null }>(`/lists/${id}/dynamic`, body, token),
     get: (id: number, token?: string) =>
       get<ListDetail>(`/lists/${id}`, undefined, token),
     update: (id: number, body: { name?: string; description?: string; privacy_level?: PrivacyLevel }, token: string) =>
