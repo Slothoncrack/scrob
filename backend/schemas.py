@@ -242,6 +242,11 @@ class UserSettings(BaseModel):
     minimalist_next_up: Optional[bool] = None
     rating_source: Optional[Literal["tmdb", "imdb", "tomatometer", "popcornmeter", "metacritic", "letterboxd", "trakt"]] = None
     rating_show_tmdb: Optional[bool] = None
+    # Any combination of sources to show together (empty list = show none).
+    rating_sources: Optional[list[Literal["tmdb", "imdb", "tomatometer", "popcornmeter", "metacritic", "letterboxd", "trakt"]]] = Field(default=None, max_length=7)
+    # Write-only: accepted on PATCH, always returned as None (see has_omdb_key).
+    omdb_api_key: Optional[str] = None
+    has_omdb_key: Optional[bool] = None  # read-only, derived from omdb_api_key presence
     next_up_by_recent_watch: Optional[bool] = None
     hide_watched_from_recently_added: Optional[bool] = None
     condense_history_by_show: Optional[bool] = None

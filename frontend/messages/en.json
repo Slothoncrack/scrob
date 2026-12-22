@@ -2418,11 +2418,11 @@
   "lists_import_job_lost": "Lost track of the import job (the server may have restarted). Check the list, then import again to top it up.",
   "settings_episode_order_saved_tvdb": "New shows will use TVDB ordering. Use \"Apply to all existing shows\" for the ones you already have.",
   "settings_episode_order_saved_tmdb": "New shows will use TMDB ordering.",
-  "settings_display_rating_source": "Rating source",
-  "settings_display_rating_source_description": "Which rating the poster badges and title pages show. Sources other than TMDB come from MDBList and fall back to TMDB when a title has no rating there.",
-  "settings_display_rating_source_needs_key": "Needs an MDBList API key – add one under {link}. Until then only TMDB is shown.",
+  "settings_display_rating_source": "Rating sources",
+  "settings_display_rating_source_description": "Which ratings the poster badges and title pages show – pick any combination. External sources come from MDBList, or from OMDb when only an OMDb key is set (OMDb has no Rotten Tomatoes audience score).",
+  "settings_display_rating_source_needs_key": "External ratings need an MDBList API key (add one under {link}) or an OMDb key below. Until then only TMDB is shown.",
   "settings_display_rating_source_connections": "Connections",
-  "settings_display_rating_source_tmdb": "TMDB (default)",
+  "settings_display_rating_source_tmdb": "TMDB",
   "settings_display_rating_source_tomatometer": "Rotten Tomatoes – Tomatometer (critics)",
   "settings_display_rating_source_popcornmeter": "Rotten Tomatoes – Popcornmeter (audience)",
   "settings_display_show_tmdb": "Show TMDB next to it",
@@ -2485,5 +2485,10 @@
   "list_dynamic_filters": "Dynamic list filters",
   "list_dynamic_sort_most_voted": "Most voted",
   "list_dynamic_sort_revenue": "Highest revenue",
-  "lists_dynamic_update_failed": "Failed to update dynamic list filters"
+  "lists_dynamic_update_failed": "Failed to update dynamic list filters",
+  "settings_display_omdb_key": "OMDb API key",
+  "settings_display_omdb_key_description": "Alternative to MDBList for IMDb, Rotten Tomatoes (critics) and Metacritic ratings. Get a free key at omdbapi.com/apikey.aspx. Stored on the server and never shown again.",
+  "settings_display_omdb_key_placeholder": "Paste your OMDb API key",
+  "settings_display_omdb_key_set": "An OMDb key is saved. Paste a new one to replace it, or clear the field and save to remove it.",
+  "settings_display_omdb_key_save": "Save OMDb key"
 }

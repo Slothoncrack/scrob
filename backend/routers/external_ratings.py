@@ -1,4 +1,4 @@
-"""Endpoints behind the selectable rating source (Settings -> Display)."""
+"""Endpoints behind the selectable rating sources (Settings -> Display)."""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,24 +11,39 @@ from models.users import User, UserSettings
 router = APIRouter()
 
 
-async def _display_settings(db: AsyncSession, user_id: int) -> tuple[str, bool]:
+async def _display_sources(db: AsyncSession, user_id: int) -> list[str]:
     row = (await db.execute(
-        select(UserSettings.rating_source, UserSettings.rating_show_tmdb).where(UserSettings.user_id == user_id)
+        select(UserSettings.rating_sources, UserSettings.rating_source, UserSettings.rating_show_tmdb)
+        .where(UserSettings.user_id == user_id)
     )).first()
-    return (row[0] or "tmdb", bool(row[1])) if row else ("tmdb", False)
+    if not row:
+        return ["tmdb"]
+    return external_ratings.normalize_sources(row[0], row[1], bool(row[2]))
 
 
 @router.get("/map")
 async def get_rating_map(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """The user's display settings plus every cached value of their chosen source.
+    """Selected sources plus every cached value of each (poster badges).
 
-    The frontend renders poster badges from this without a request per poster.
+    ``source``/``values``/``missing`` keep the legacy single-source shape
+    (first external source) for older clients.
     """
-    source, show_tmdb = await _display_settings(db, current_user.id)
-    if source == "tmdb":
-        return {"source": "tmdb", "show_tmdb": True, "values": {}, "stale": [], "missing": []}
-    values, stale, missing = await external_ratings.cached_map(db, source)
-    return {"source": source, "show_tmdb": show_tmdb, "values": values, "stale": stale, "missing": missing}
+    sources = await _display_sources(db, current_user.id)
+    ext = [s for s in sources if s != "tmdb"]
+    if not ext:
+        return {"sources": sources, "source": "tmdb", "show_tmdb": "tmdb" in sources,
+                "values": {}, "values_by_source": {}, "stale": [], "missing": [], "missing_by_source": {}}
+    values_by_source, missing_by_source, stale = await external_ratings.cached_map_multi(db, ext)
+    return {
+        "sources": sources,
+        "source": ext[0],
+        "show_tmdb": "tmdb" in sources,
+        "values": values_by_source.get(ext[0], {}),
+        "values_by_source": values_by_source,
+        "stale": stale,
+        "missing": missing_by_source.get(ext[0], []),
+        "missing_by_source": missing_by_source,
+    }
 
 
 @router.get("/{media_type}/{tmdb_id}")
@@ -38,16 +53,26 @@ async def get_title_ratings(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Ratings for one title from every source MDBList has, refreshed when older than a day."""
+    """Ratings for one title, refreshed when older than a day.
+
+    MDBList when a key is configured (only source with the RT audience
+    score), otherwise OMDb when the user set an OMDb key in Settings.
+    """
     kind = external_ratings.MEDIA_TYPES.get(media_type)
     if not kind:
         raise HTTPException(status_code=400, detail="media_type must be movie or show")
-    source, show_tmdb = await _display_settings(db, current_user.id)
+    sources = await _display_sources(db, current_user.id)
     api_key = await external_ratings.resolve_api_key(db, current_user.id)
-    ratings = await external_ratings.get_ratings(db, api_key, kind, tmdb_id)
+    omdb_key = None if api_key else await external_ratings.resolve_omdb_key(db, current_user.id)
+    tmdb_key = await external_ratings.resolve_tmdb_key(db, current_user.id) if omdb_key else None
+    ratings = await external_ratings.get_ratings(
+        db, api_key, kind, tmdb_id, omdb_key=omdb_key, tmdb_key=tmdb_key)
+    ext = [s for s in sources if s != "tmdb"]
     return {
-        "source": source,
-        "show_tmdb": show_tmdb,
+        "sources": sources,
+        "source": ext[0] if ext else "tmdb",
+        "show_tmdb": "tmdb" in sources,
         "ratings": ratings,
-        "has_api_key": bool(api_key),
+        "has_api_key": bool(api_key or omdb_key),
+        "provider": "mdblist" if api_key else "omdb" if omdb_key else None,
     }

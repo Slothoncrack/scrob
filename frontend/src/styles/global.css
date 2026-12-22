@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Last-resort guard against horizontal page scroll on narrow viewports.
+   Real layout bugs are fixed at the component level (wrapping rows);
+   this only stops a stray wide element from shifting the whole page. */
+html, body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 @theme {
   --color-zinc-950: var(--color-bg-page);
   --color-zinc-900: var(--color-bg-card);

@@ -1,43 +1,67 @@
-// Selectable rating source - client side.
+// Selectable rating sources - client side.
 //
 // Loaded right after /external-ratings.js (which sets window.__extRatings)
-// and only when the user picked a source other than TMDB. It
+// and only when the user selected an external source. It
 //  - re-renders poster badges drawn by client-side scripts (Trending, Next
 //    Up, lists) from the cached values, before they are painted;
 //  - fetches titles that aren't cached yet (or are older than a day) when
 //    their poster scrolls into view, at most 4 requests at a time.
+// Badges stay compact: icon + value per selected source, thin separators,
+// wrapping inside the pill on narrow posters.
 (() => {
   const D = window.__extRatings;
   if (!D || window.__extRatingsStarted) return;
   window.__extRatingsStarted = true;
 
-  const values = Object.assign({}, D.values);
-  const missing = new Set(D.missing);
-  const stale = new Set(D.stale);
-  const meta = D.meta;
+  // Legacy single-source bootstrap shape (cached pages/scripts).
+  if (!D.sources && D.source) {
+    D.sources = (D.showTmdb ? ["tmdb"] : []).concat([D.source]);
+    D.valuesBySource = { [D.source]: D.values || {} };
+    D.missingBySource = { [D.source]: D.missing || [] };
+    D.meta = { [D.source]: D.meta };
+  }
+  const extSources = (D.sources || []).filter((s) => s !== "tmdb");
+  if (!extSources.length) return;
+  const values = {};   // source -> {key: value}
+  const missing = {};  // source -> Set(key)
+  for (const s of extSources) {
+    values[s] = Object.assign({}, (D.valuesBySource || {})[s]);
+    missing[s] = new Set((D.missingBySource || {})[s] || []);
+  }
+  const stale = new Set(D.stale || []);
   const inflight = new Map();
   let active = 0;
   const waiting = [];
   const slot = () => (active < 4 ? (active++, Promise.resolve()) : new Promise((r) => waiting.push(() => { active++; r(); })));
   const release = () => { active--; const next = waiting.shift(); if (next) next(); };
 
-  const fmt = (v) => (meta.fmt === "pct" ? Math.round(v) + "%" : meta.fmt === "int" ? String(Math.round(v)) : Number(v).toFixed(1));
+  const fmt = (source, v) => {
+    const f = D.meta[source].fmt;
+    return f === "pct" ? Math.round(v) + "%" : f === "int" ? String(Math.round(v)) : Number(v).toFixed(1);
+  };
   const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const star = (r) => '<span class="text-yellow-400 inline-flex items-center gap-1"><span class="leading-none">★</span>' + escHtml(r) + "</span>";
   const sep = '<span class="ext-sep w-px h-3 bg-zinc-600 mx-0.5"></span>';
-  const ext = (text, pending) =>
+  const ext = (source, text, pending) =>
     '<span class="ext-rt inline-flex items-center gap-1 ' + (pending ? "text-white/70 animate-pulse" : "text-white") +
-    '" title="' + escHtml(meta.name) + '"><span class="sr-only">' + escHtml(meta.name) + ' </span>' + meta.prefix + text + "</span>";
+    '" title="' + escHtml(D.meta[source].name) + '"><span class="sr-only">' + escHtml(D.meta[source].name) + ' </span>' + D.meta[source].prefix + text + "</span>";
 
-  function badgeHtml(tmdb, state, value) {
-    // state: "value" | "missing" | "pending"
-    if (state === "value") return D.showTmdb && tmdb ? star(tmdb) + sep + ext(fmt(value)) : ext(fmt(value));
-    if (state === "missing") {
-      if (!tmdb) return ext("–");
-      return D.showTmdb ? star(tmdb) + sep + ext("–") : star(tmdb);
+  function badgeHtml(tmdb, key) {
+    const parts = [];
+    let anyValue = false, anyPending = false;
+    for (const s of extSources) {
+      if (values[s][key] !== undefined) { parts.push(ext(s, fmt(s, values[s][key]))); anyValue = true; }
+      else if (!missing[s].has(key)) { parts.push(ext(s, "…", true)); anyPending = true; }
     }
-    return D.showTmdb && tmdb ? star(tmdb) + sep + ext("…", true) : ext("…", true);
+    if (!anyValue && !anyPending) {
+      if (!tmdb) return ext(extSources[0], "–");
+      return D.showTmdb ? star(tmdb) + sep + ext(extSources[0], "–") : star(tmdb);
+    }
+    if (D.showTmdb && tmdb) parts.unshift(star(tmdb));
+    return parts.join(sep);
   }
+  const stateFor = (key) =>
+    extSources.some((s) => values[s][key] === undefined && !missing[s].has(key)) ? "pending" : "done";
 
   function keyFor(b) {
     if (b.dataset.extKey) return b.dataset.extKey;
@@ -62,10 +86,12 @@
 
   function render(b, key) {
     const tmdb = tmdbFor(b);
-    const state = values[key] !== undefined ? "value" : missing.has(key) ? "missing" : "pending";
     b.classList.remove("text-yellow-400", "hidden");
-    b.innerHTML = badgeHtml(tmdb, state, values[key]);
-    return state;
+    // Client-drawn badges may still carry the fixed-height single-rating pill.
+    if (b.classList.add) b.classList.add("flex", "flex-wrap", "max-w-[calc(100%-1rem)]");
+    b.classList.remove("h-5");
+    b.innerHTML = badgeHtml(tmdb, key);
+    return stateFor(key);
   }
 
   const validKey = (k) => typeof k === "string" && /^[ms]\d{1,12}$/.test(k);
@@ -79,9 +105,11 @@
           .then((r) => (r.ok ? r.json() : null))
           .then((d) => {
             if (!d) return;
-            const entry = d.ratings && d.ratings[D.source];
-            if (entry && entry.value != null) { values[key] = entry.value; missing.delete(key); }
-            else { delete values[key]; missing.add(key); }
+            for (const s of extSources) {
+              const entry = d.ratings && d.ratings[s];
+              if (entry && entry.value != null) { values[s][key] = entry.value; missing[s].delete(key); }
+              else { delete values[s][key]; missing[s].add(key); }
+            }
             stale.delete(key);
           })
           .catch(() => {})
@@ -97,8 +125,10 @@
       io.unobserve(b);
       const key = b.dataset.extKeyResolved;
       fetchTitle(key).then(() => {
-        // Unchanged pending after a failed request: fall back to TMDB rather than spin forever.
-        if (values[key] === undefined && !missing.has(key)) missing.add(key);
+        // Unchanged pending after a failed request: fall back rather than spin forever.
+        for (const s of extSources) {
+          if (values[s][key] === undefined && !missing[s].has(key)) missing[s].add(key);
+        }
         render(b, key);
       });
     }
@@ -111,7 +141,7 @@
     if (!validKey(key)) return;
     b.dataset.extKeyResolved = key;
     // Server-rendered badges are already right; client-drawn ones (still the plain ★) are re-rendered now.
-    const state = b.querySelector(".ext-rt") ? (values[key] !== undefined ? "value" : missing.has(key) ? "missing" : "pending") : render(b, key);
+    const state = b.querySelector(".ext-rt") ? stateFor(key) : render(b, key);
     if (state === "pending" || stale.has(key) || b.dataset.extStale) io.observe(b);
   }
 

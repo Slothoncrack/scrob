@@ -1,9 +1,12 @@
 ---
-// The rating in a title page's info row. With the default TMDB source this is
-// exactly the original star; otherwise the chosen MDBList source (linked to the
-// source's page when MDBList provides one), with TMDB next to it or as fallback.
+// The ratings in a title page's info row: every source the user selected
+// in Settings -> Display (TMDB / IMDb / Rotten Tomatoes audience+critics /
+// Metacritic / Letterboxd / Trakt), compact inline badges that wrap on
+// narrow screens instead of crowding the row. External values link to the
+// source's page when MDBList/OMDb provides one; sources without a value
+// are omitted when another source has one.
 import { api } from "../lib/api";
-import { SOURCE_META, formatValue, prefixHtml, type ExtSource, type RatingSource } from "../lib/externalRatings";
+import { SOURCE_META, formatValue, prefixHtml, selectedSources, type ExtSource } from "../lib/externalRatings";
 
 interface Props {
   kind: "movie" | "show";
@@ -13,39 +16,52 @@ interface Props {
 }
 const { kind, tmdbId, tmdbRating, class: extraClass = "" } = Astro.props;
 const { token, settings } = Astro.locals;
-const source = ((settings as any)?.rating_source ?? "tmdb") as RatingSource;
+const sources = selectedSources(settings);
+const extSources = sources.filter((s): s is ExtSource => s !== "tmdb");
 
-let ext: { source: ExtSource; value: number | null; url: string | null } | null = null;
-let showTmdb = true;
-if (source !== "tmdb" && token && tmdbId) {
+let ratings: Record<string, { value: number; url: string | null }> = {};
+if (extSources.length && token && tmdbId) {
   try {
     const r = await api.externalRatings.get(kind, tmdbId, token);
-    if (r.source !== "tmdb" && r.source in SOURCE_META) {
-      const entry = r.ratings[r.source];
-      ext = { source: r.source as ExtSource, value: entry?.value ?? null, url: entry?.url ?? null };
-      showTmdb = r.show_tmdb || ext.value == null;
-    }
+    ratings = r.ratings ?? {};
   } catch {}
 }
-const meta = ext ? SOURCE_META[ext.source] : null;
-const Tag = ext?.url ? "a" : "span";
+const ext = extSources
+  .map((source) => ({ source, value: ratings[source]?.value ?? null, url: ratings[source]?.url ?? null }))
+  .filter((e) => e.value != null);
+const showTmdb = sources.includes("tmdb") && !!tmdbRating;
+// Nothing external available: fall back to TMDB (or a lone "src –").
+const fallback = ext.length === 0 && extSources.length > 0 && !showTmdb && !tmdbRating
+  ? { source: extSources[0], value: null, url: null } : null;
+const showFallbackTmdb = ext.length === 0 && !showTmdb && !!tmdbRating && extSources.length > 0;
 ---
-{(showTmdb && tmdbRating) && (
+{(showTmdb || showFallbackTmdb) && (
   <span class={`flex items-center gap-1.5 text-yellow-400 font-black ${extraClass}`}>
     <span class="text-lg leading-none">★</span> {tmdbRating}
     <span class="text-[10px] font-black tracking-widest text-yellow-400/60 self-end pb-0.5">TMDB</span>
   </span>
 )}
-{ext && meta && (ext.value != null || !tmdbRating) && (
-  <Tag
-    href={ext.url ?? undefined}
-    target={ext.url ? "_blank" : undefined}
-    rel={ext.url ? "noopener noreferrer" : undefined}
-    class={`flex items-center gap-1.5 font-black text-zinc-100 ${ext.url ? "hover:underline" : ""} ${showTmdb && tmdbRating ? "" : extraClass}`}
-    title={ext.value != null ? meta.name : `No ${meta.name} rating`}
-  >
-    <span class="sr-only">{meta.name} </span>
-    <Fragment set:html={prefixHtml(ext.source)} />
-    {ext.value != null ? formatValue(ext.source, ext.value) : "–"}
-  </Tag>
+{ext.map((e) => {
+  const meta = SOURCE_META[e.source];
+  const Tag = e.url ? "a" : "span";
+  return (
+    <Tag
+      href={e.url ?? undefined}
+      target={e.url ? "_blank" : undefined}
+      rel={e.url ? "noopener noreferrer" : undefined}
+      class={`flex items-center gap-1.5 font-black text-zinc-100 ${e.url ? "hover:underline" : ""} ${extraClass}`}
+      title={meta.name}
+    >
+      <span class="sr-only">{meta.name} </span>
+      <Fragment set:html={prefixHtml(e.source)} />
+      {formatValue(e.source, e.value!)}
+    </Tag>
+  );
+})}
+{fallback && (
+  <span class={`flex items-center gap-1.5 font-black text-zinc-100 ${extraClass}`} title={`No ${SOURCE_META[fallback.source].name} rating`}>
+    <span class="sr-only">{SOURCE_META[fallback.source].name} </span>
+    <Fragment set:html={prefixHtml(fallback.source)} />
+    –
+  </span>
 )}

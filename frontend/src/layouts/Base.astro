@@ -11,9 +11,12 @@ import { WATCH_SOURCES, watchSourceLabel } from "../lib/media-format";
 interface Props { title: string; hideNav?: boolean }
 const { title, hideNav } = Astro.props;
 const { user, token } = Astro.locals;
-// Settings -> Display -> Rating source: anything but TMDB needs the client script.
-const ratingSource = (Astro.locals.settings as any)?.rating_source;
-const externalRatings = !!token && !!ratingSource && ratingSource !== "tmdb";
+// Settings -> Display -> Rating sources: any external source needs the client script.
+const ratingSettings = Astro.locals.settings as any;
+const ratingSources: string[] = Array.isArray(ratingSettings?.rating_sources)
+  ? ratingSettings.rating_sources
+  : ratingSettings?.rating_source && ratingSettings.rating_source !== "tmdb" ? [ratingSettings.rating_source] : ["tmdb"];
+const externalRatings = !!token && ratingSources.some((s) => s !== "tmdb");
 // Settings -> Display -> One-click watched (#568).
 const oneClickWatched = (Astro.locals.settings as any)?.one_click_watched === true;
 // Brand marks for the per-play "watched via" indicator in the watch history modal (#477).

@@ -1,11 +1,13 @@
-// Selectable rating source (Settings -> Display -> Rating source).
+// Selectable rating sources (Settings -> Display -> Rating sources).
 //
-// "tmdb" keeps everything exactly as before. Any other source comes from
-// MDBList through the backend (/external-ratings), which caches one row per
-// title in the external_ratings table. Pages render the badges server-side
-// from a per-request map of cached values, and /external-ratings-client.js
-// fills in titles that aren't cached yet (and badges drawn by client-side
-// scripts) as they scroll into view.
+// Any combination of TMDB / IMDb / Rotten Tomatoes (audience + critics) /
+// Metacritic / Letterboxd / Trakt can be shown together. External values
+// come through the backend (/external-ratings), which caches one row per
+// title in the external_ratings table (MDBList, or OMDb when only an OMDb
+// key is set - OMDb has no RT audience score). Pages render the badges
+// server-side from a per-request map of cached values, and
+// /external-ratings-client.js fills in titles that aren't cached yet (and
+// badges drawn by client-side scripts) as they scroll into view.
 import { api } from "./api";
 import { ratingSourceIconHtml } from "./ratingSourceIcons";
 
@@ -23,7 +25,7 @@ export const SOURCE_META: Record<ExtSource, { name: string; fmt: Fmt }> = {
 };
 
 export const SOURCE_OPTIONS: { value: RatingSource; label: string }[] = [
-  { value: "tmdb", label: "TMDB (default)" },
+  { value: "tmdb", label: "TMDB" },
   { value: "imdb", label: "IMDb" },
   { value: "tomatometer", label: "Rotten Tomatoes – Tomatometer (critics)" },
   { value: "popcornmeter", label: "Rotten Tomatoes – Popcornmeter (audience)" },
@@ -62,29 +64,71 @@ export function extPartHtml(source: ExtSource, value: number | null, pending = f
   return `<span class="ext-rt inline-flex items-center gap-1 ${cls}" title="${meta.name}"><span class="sr-only">${meta.name} </span>${prefixHtml(source)}${text}</span>`;
 }
 
+export const ALL_SOURCES: RatingSource[] = ["tmdb", "imdb", "popcornmeter", "tomatometer", "metacritic", "letterboxd", "trakt"];
+
+/** Selected sources from settings, translating the legacy single-source pair. */
+export function selectedSources(settings: any): RatingSource[] {
+  const raw = settings?.rating_sources;
+  if (Array.isArray(raw)) {
+    const picked = new Set(raw.filter((s: string) => ALL_SOURCES.includes(s as RatingSource)));
+    return ALL_SOURCES.filter((s) => picked.has(s));
+  }
+  const legacy = settings?.rating_source;
+  if (!legacy || legacy === "tmdb" || !(legacy in SOURCE_META)) return ["tmdb"];
+  return settings?.rating_show_tmdb ? ["tmdb", legacy as RatingSource] : [legacy as RatingSource];
+}
+
 export interface RatingContext {
+  /** All selected sources in display order (may include "tmdb"). */
+  sources: RatingSource[];
+  /** Legacy single-source fields: first external source + its values. */
   source: ExtSource;
   showTmdb: boolean;
   values: Record<string, number>;
+  valuesBySource: Record<string, Record<string, number>>;
   stale: string[];
   missing: Set<string>;
+  missingBySource: Record<string, Set<string>>;
 }
 
 // Share one lookup across posters in a request. Never reuse user preferences
-// across navigations: Settings can change either source or TMDB visibility.
+// across navigations: Settings can change the selected sources.
 const mapCache = new WeakMap<App.Locals, Promise<RatingContext | null>>();
 
-/** Null when the user shows TMDB (the default) - callers then render exactly as before. */
+/** Null when only TMDB is selected (the default) - callers render as before. */
 export function ratingContext(locals: App.Locals): Promise<RatingContext | null> {
-  const source: string | undefined = locals.settings?.rating_source;
+  const sources = selectedSources(locals.settings);
   const token: string | undefined = locals.token;
-  if (!token || !source || source === "tmdb") return Promise.resolve(null);
+  const ext = sources.filter((s): s is ExtSource => s !== "tmdb");
+  if (!token || ext.length === 0) {
+    // Empty selection = show no rating badge at all.
+    if (token && sources.length === 0) {
+      return Promise.resolve({
+        sources, source: "imdb", showTmdb: false, values: {}, valuesBySource: {},
+        stale: [], missing: new Set(), missingBySource: {},
+      });
+    }
+    return Promise.resolve(null);
+  }
   const hit: Promise<RatingContext | null> | undefined = mapCache.get(locals);
   if (hit) return hit;
   const ctx: Promise<RatingContext | null> = api.externalRatings.map(token)
-    .then((m) => (m.source === "tmdb" ? null : {
-      source: m.source as ExtSource, showTmdb: m.show_tmdb, values: m.values, stale: m.stale, missing: new Set(m.missing),
-    }))
+    .then((m) => {
+      const picked: RatingSource[] = Array.isArray(m.sources) && m.sources.length
+        ? ALL_SOURCES.filter((s) => m.sources.includes(s)) : sources;
+      const pickedExt = picked.filter((s): s is ExtSource => s !== "tmdb");
+      if (pickedExt.length === 0) return null;
+      const valuesBySource = m.values_by_source ?? { [pickedExt[0]]: m.values ?? {} };
+      const missingBySource: Record<string, Set<string>> = {};
+      for (const s of pickedExt) {
+        missingBySource[s] = new Set(m.missing_by_source?.[s] ?? (s === pickedExt[0] ? m.missing ?? [] : []));
+      }
+      return {
+        sources: picked, source: pickedExt[0], showTmdb: picked.includes("tmdb"),
+        values: valuesBySource[pickedExt[0]] ?? {}, valuesBySource,
+        stale: m.stale ?? [], missing: missingBySource[pickedExt[0]], missingBySource,
+      };
+    })
     .catch(() => null);
   mapCache.set(locals, ctx);
   return ctx;
@@ -106,20 +150,32 @@ export function cardTarget(item: { type?: string; tmdb_id?: number | null; show_
   return null;
 }
 
-/** Inner HTML for a poster badge, or null to keep the original TMDB badge. */
+/**
+ * Inner HTML for a poster badge, or null to keep the original TMDB badge.
+ * Compact by design: icon + value per source, thin separators, and the
+ * pill wraps (see MediaCard) instead of overflowing narrow posters.
+ * Sources MDBList/OMDb has no value for are omitted when another source
+ * has one; a lone missing source keeps the old "src –" / TMDB fallback.
+ */
 export function cardBadgeHtml(ctx: RatingContext, tmdbRating: string | null, key: string | null): string | null {
+  if (ctx.sources.length === 0) return "";
   if (!key) return null;
-  const value = ctx.values[key];
-  if (value !== undefined) {
-    const ext = extPartHtml(ctx.source, value);
-    return ctx.showTmdb && tmdbRating ? TMDB_STAR_HTML(tmdbRating) + SEPARATOR_HTML + ext : ext;
+  const parts: string[] = [];
+  const extSources = ctx.sources.filter((s): s is ExtSource => s !== "tmdb");
+  let anyValue = false;
+  let anyPending = false;
+  for (const source of extSources) {
+    const value = ctx.valuesBySource[source]?.[key];
+    if (value !== undefined) { parts.push(extPartHtml(source, value)); anyValue = true; }
+    else if (!ctx.missingBySource[source]?.has(key)) { parts.push(extPartHtml(source, null, true)); anyPending = true; }
   }
-  if (ctx.missing.has(key)) {
-    // MDBList has no value for this source: TMDB alone, or "src –" when there's no TMDB rating either.
-    if (!tmdbRating) return extPartHtml(ctx.source, null);
-    return ctx.showTmdb ? TMDB_STAR_HTML(tmdbRating) + SEPARATOR_HTML + extPartHtml(ctx.source, null) : TMDB_STAR_HTML(tmdbRating);
+  if (!anyValue && !anyPending) {
+    // No external value at all: TMDB alone, or "src –" without a TMDB rating.
+    if (!tmdbRating) return extPartHtml(extSources[0], null);
+    return ctx.showTmdb
+      ? TMDB_STAR_HTML(tmdbRating) + SEPARATOR_HTML + extPartHtml(extSources[0], null)
+      : TMDB_STAR_HTML(tmdbRating);
   }
-  // Not cached yet: a placeholder that /external-ratings-client.js fills in when the poster is visible.
-  const pending = extPartHtml(ctx.source, null, true);
-  return ctx.showTmdb && tmdbRating ? TMDB_STAR_HTML(tmdbRating) + SEPARATOR_HTML + pending : pending;
+  if (ctx.showTmdb && tmdbRating) parts.unshift(TMDB_STAR_HTML(tmdbRating));
+  return parts.join(SEPARATOR_HTML);
 }

@@ -474,6 +474,12 @@ async def delete_user_me(
 async def _settings_response(settings: UserSettings, db: AsyncSession) -> schemas.UserSettings:
     """Build a UserSettings schema response, injecting computed fields."""
     data = schemas.UserSettings.model_validate(settings)
+    # OMDb key is write-only: never send it back, only whether one is set.
+    data.has_omdb_key = bool(settings.omdb_api_key)
+    data.omdb_api_key = None
+    if data.rating_sources is None:
+        from core.external_ratings import normalize_sources
+        data.rating_sources = normalize_sources(None, settings.rating_source, settings.rating_show_tmdb)
     data.trakt_connected = bool(settings.trakt_access_token)
     data.simkl_connected = bool(settings.simkl_access_token)
     data.simkl_auth_v1 = bool(settings.simkl_access_token and not settings.simkl_refresh_token)
@@ -540,7 +546,7 @@ async def update_user_settings(
         db.add(settings)
 
     # Computed read-only fields; never write them back
-    READ_ONLY_FIELDS = {"trakt_connected", "simkl_connected", "simkl_auth_v1", "wetrakr_connected", "mdblist_connected", "bingebase_connected", "has_rpdb_key", "has_global_tmdb_key", "has_effective_tmdb_key", "has_global_tvdb_key", "has_effective_tvdb_key", "has_global_mdblist_key", "server_episode_order"}
+    READ_ONLY_FIELDS = {"trakt_connected", "simkl_connected", "simkl_auth_v1", "wetrakr_connected", "mdblist_connected", "bingebase_connected", "has_rpdb_key", "has_global_tmdb_key", "has_effective_tmdb_key", "has_global_tvdb_key", "has_effective_tvdb_key", "has_global_mdblist_key", "server_episode_order", "has_omdb_key"}
     update_data = {k: v for k, v in settings_in.model_dump(exclude_unset=True).items() if k not in READ_ONLY_FIELDS}
 
     new_rpdb_key = update_data.get("rpdb_api_key")
@@ -609,6 +615,17 @@ async def update_user_settings(
         for f in ("wetrakr_sync_watched", "wetrakr_sync_ratings", "wetrakr_sync_lists", "wetrakr_sync_comments")
     ):
         settings.wetrakr_last_activity = None
+
+    if "rating_sources" in update_data and update_data["rating_sources"] is not None:
+        from core.external_ratings import normalize_sources
+        update_data["rating_sources"] = normalize_sources(update_data["rating_sources"])
+        # Keep the legacy pair in sync for any reader that still uses it.
+        ext = [s for s in update_data["rating_sources"] if s != "tmdb"]
+        update_data["rating_source"] = ext[0] if ext else "tmdb"
+        update_data["rating_show_tmdb"] = bool(ext) and "tmdb" in update_data["rating_sources"]
+    if "omdb_api_key" in update_data:
+        # Empty string clears the key; whitespace is never part of one.
+        update_data["omdb_api_key"] = (update_data["omdb_api_key"] or "").strip() or None
 
     for field, value in update_data.items():
         if hasattr(settings, field):

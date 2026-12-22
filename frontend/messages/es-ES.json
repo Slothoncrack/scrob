@@ -2484,5 +2484,10 @@
   "list_dynamic_filters": "Dynamic list filters",
   "list_dynamic_sort_most_voted": "Most voted",
   "list_dynamic_sort_revenue": "Highest revenue",
-  "lists_dynamic_update_failed": "Failed to update dynamic list filters"
+  "lists_dynamic_update_failed": "Failed to update dynamic list filters",
+  "settings_display_omdb_key": "OMDb API key",
+  "settings_display_omdb_key_description": "Alternative to MDBList for IMDb, Rotten Tomatoes (critics) and Metacritic ratings. Get a free key at omdbapi.com/apikey.aspx. Stored on the server and never shown again.",
+  "settings_display_omdb_key_placeholder": "Paste your OMDb API key",
+  "settings_display_omdb_key_set": "An OMDb key is saved. Paste a new one to replace it, or clear the field and save to remove it.",
+  "settings_display_omdb_key_save": "Save OMDb key"
 }

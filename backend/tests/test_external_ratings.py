@@ -65,7 +65,7 @@ class GetRatingsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(out["imdb"]["value"], 7.4)
 
     async def test_slow_mdblist_returns_old_values_after_timeout(self) -> None:
-        async def slow(*_args):
+        async def slow(*_args, **_kwargs):
             await asyncio.sleep(1)
             return {"imdb": {"value": 9.9}}
         with patch.object(er, "FETCH_WAIT_SECONDS", 0.05), \
@@ -79,7 +79,7 @@ class GetRatingsTests(unittest.IsolatedAsyncioTestCase):
     async def test_concurrent_requests_share_one_fetch(self) -> None:
         calls = 0
 
-        async def fetch(*_args):
+        async def fetch(*_args, **_kwargs):
             nonlocal calls
             calls += 1
             await asyncio.sleep(0.05)
@@ -180,3 +180,42 @@ class CachedUrlServedTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NormalizeSourcesTests(unittest.TestCase):
+    def test_legacy_single_source(self):
+        self.assertEqual(er.normalize_sources(None, "tmdb", False), ["tmdb"])
+        self.assertEqual(er.normalize_sources(None, "imdb", False), ["imdb"])
+        self.assertEqual(er.normalize_sources(None, "imdb", True), ["tmdb", "imdb"])
+        self.assertEqual(er.normalize_sources(None, None, False), ["tmdb"])
+        self.assertEqual(er.normalize_sources(None, "bogus", True), ["tmdb"])
+
+    def test_multi_select_ordered_deduped(self):
+        self.assertEqual(
+            er.normalize_sources(["popcornmeter", "tmdb", "imdb", "imdb", "bogus"]),
+            ["tmdb", "imdb", "popcornmeter"],
+        )
+        self.assertEqual(er.normalize_sources([]), [])
+
+
+class ParseOmdbTests(unittest.TestCase):
+    def test_imdb_rt_critics_metacritic_no_audience(self):
+        out = er.parse_omdb({
+            "Response": "True", "imdbID": "tt0111161", "imdbRating": "9.3",
+            "imdbVotes": "2,900,000", "Metascore": "82",
+            "Ratings": [
+                {"Source": "Internet Movie Database", "Value": "9.3/10"},
+                {"Source": "Rotten Tomatoes", "Value": "91%"},
+                {"Source": "Metacritic", "Value": "82/100"},
+            ],
+        })
+        self.assertEqual(out["imdb"]["value"], 9.3)
+        self.assertEqual(out["imdb"]["votes"], 2900000)
+        self.assertEqual(out["imdb"]["url"], "https://www.imdb.com/title/tt0111161/")
+        self.assertEqual(out["tomatometer"]["value"], 91.0)
+        self.assertEqual(out["metacritic"]["value"], 82.0)
+        self.assertNotIn("popcornmeter", out)  # OMDb has no audience score
+
+    def test_not_found_and_na(self):
+        self.assertEqual(er.parse_omdb({"Response": "False", "Error": "Movie not found!"}), {})
+        self.assertEqual(er.parse_omdb({"Response": "True", "imdbRating": "N/A", "Ratings": []}), {})

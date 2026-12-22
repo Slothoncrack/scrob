@@ -1,6 +1,6 @@
-// Bootstrap data for /external-ratings-client.js: the user's rating source and
-// every cached value of it. Served as a script so the browser can cache it
-// (ETag -> 304) instead of every page inlining the whole map.
+// Bootstrap data for /external-ratings-client.js: the user's selected rating
+// sources and every cached value of each. Served as a script so the browser
+// can cache it (ETag -> 304) instead of every page inlining the whole map.
 import type { APIRoute } from "astro";
 import { api } from "../lib/api";
 import { SOURCE_META, prefixHtml, type ExtSource } from "../lib/externalRatings";
@@ -15,15 +15,18 @@ export const GET: APIRoute = async ({ request, locals }) => {
   let body = "";
   try {
     const m = await api.externalRatings.map(locals.token);
-    if (m.source !== "tmdb" && m.source in SOURCE_META) {
-      const source = m.source as ExtSource;
+    const sources = (m.sources ?? []).filter((s) => s === "tmdb" || s in SOURCE_META);
+    const ext = sources.filter((s): s is ExtSource => s !== "tmdb");
+    if (ext.length) {
+      const meta: Record<string, { name: string; fmt: string; prefix: string }> = {};
+      for (const s of ext) meta[s] = { name: SOURCE_META[s].name, fmt: SOURCE_META[s].fmt, prefix: prefixHtml(s) };
       const data = {
-        source,
-        showTmdb: m.show_tmdb,
-        values: m.values,
+        sources,
+        showTmdb: sources.includes("tmdb"),
+        valuesBySource: m.values_by_source ?? {},
+        missingBySource: m.missing_by_source ?? {},
         stale: m.stale,
-        missing: m.missing,
-        meta: { name: SOURCE_META[source].name, fmt: SOURCE_META[source].fmt, prefix: prefixHtml(source) },
+        meta,
       };
       body = `window.__extRatings=${JSON.stringify(data).replace(/</g, "\\u003c")};`;
     }

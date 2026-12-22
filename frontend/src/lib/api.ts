@@ -639,6 +639,10 @@ export interface UserSettings {
   spoiler_protection?: Partial<Record<"titles" | "overviews" | "images" | "ratings" | "runtime" | "comments", boolean>> | null;
   rating_source: 'tmdb' | 'imdb' | 'tomatometer' | 'popcornmeter' | 'metacritic' | 'letterboxd' | 'trakt';
   rating_show_tmdb: boolean;
+  /** Any combination of rating sources to show together. */
+  rating_sources?: ('tmdb' | 'imdb' | 'tomatometer' | 'popcornmeter' | 'metacritic' | 'letterboxd' | 'trakt')[];
+  /** OMDb key is write-only; only its presence is reported. */
+  has_omdb_key?: boolean;
   /** Order key, or null to inherit server_episode_order. */
   default_episode_order: string | null;
   /** What default_episode_order = null resolves to (admin-configured). */
@@ -1389,9 +1393,9 @@ export interface CalendarResponse {
 export const api = {
   externalRatings: {
     map: (token: string) =>
-      get<{ source: string; show_tmdb: boolean; values: Record<string, number>; stale: string[]; missing: string[] }>("/external-ratings/map", undefined, token),
+      get<{ sources: string[]; source: string; show_tmdb: boolean; values: Record<string, number>; values_by_source: Record<string, Record<string, number>>; stale: string[]; missing: string[]; missing_by_source: Record<string, string[]> }>("/external-ratings/map", undefined, token),
     get: (mediaType: string, tmdbId: number, token?: string) =>
-      get<{ source: string; show_tmdb: boolean; has_api_key: boolean; ratings: Record<string, { value: number; votes: number | null; url: string | null }> }>(`/external-ratings/${mediaType}/${tmdbId}`, undefined, token),
+      get<{ sources: string[]; source: string; show_tmdb: boolean; has_api_key: boolean; provider: string | null; ratings: Record<string, { value: number; votes: number | null; url: string | null }> }>(`/external-ratings/${mediaType}/${tmdbId}`, undefined, token),
   },
   auth: {
     login: (body: FormData) =>

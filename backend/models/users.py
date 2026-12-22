@@ -190,6 +190,13 @@ class UserSettings(Base):
     # keeps the TMDB star next to the chosen source instead of replacing it.
     rating_source      : Mapped[str]  = mapped_column(String(20), nullable=False, default="tmdb", server_default="tmdb")
     rating_show_tmdb   : Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Multi-select successor of rating_source/rating_show_tmdb: ordered list
+    # of sources to show together, e.g. ["tmdb", "imdb", "popcornmeter"].
+    # NULL means "not set yet" - readers derive it from the legacy pair.
+    rating_sources     : Mapped[Optional[list]] = mapped_column(JSONB)
+    # Per-user OMDb key (alternative to MDBList for IMDb/RT/Metacritic).
+    # Write-only via the settings API; never returned to the frontend.
+    omdb_api_key       : Mapped[Optional[str]] = mapped_column(String(255))
     next_up_by_recent_watch : Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     next_up_hidden_shows : Mapped[Optional[list[int]]] = mapped_column(JSONB, server_default="'[]'")
     # Dropped is stronger than hidden - unlike next_up_hidden_shows, dropped

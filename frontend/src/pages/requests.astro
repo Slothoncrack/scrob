@@ -49,7 +49,7 @@ const itemUrl = (r: MediaRequestItem) =>
                 <p class="text-xs text-zinc-600">{formatDate(r.created_at)}</p>
               </div>
               </a>
-              <div class="flex gap-2 shrink-0">
+              <div class="flex flex-wrap justify-end gap-2 min-w-0">
                 <button
                   class="approve-btn px-3 py-1.5 text-xs font-bold bg-green-600/20 hover:bg-green-600/40 text-green-400 border border-green-500/30 rounded-lg transition-colors cursor-pointer"
                   data-id={r.id}
@@ -136,7 +136,7 @@ const itemUrl = (r: MediaRequestItem) =>
                 <p class="text-xs text-zinc-500">{r.media_type === "movie" ? m.common_movie() : m.common_show()} · {r.user.display_name || r.user.username} · {formatDate(r.updated_at)}</p>
               </div>
               </a>
-              <div class="flex items-center gap-2 shrink-0">
+              <div class="flex flex-wrap items-center justify-end gap-2 min-w-0">
                 <span class="text-xs font-bold text-red-500 bg-red-500/10 border border-red-500/20 px-2 py-1 rounded-lg">{m.requests_rejected()}</span>
                 <button
                   class="approve-btn px-3 py-1.5 text-xs font-bold bg-green-600/20 hover:bg-green-600/40 text-green-400 border border-green-500/30 rounded-lg transition-colors cursor-pointer"

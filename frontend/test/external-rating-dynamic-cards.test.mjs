@@ -24,10 +24,11 @@ test("client script reveals hidden badges when rendering", async () => {
   assert.match(js, /classList\.remove\("text-yellow-400", "hidden"\)/);
 });
 
-test("rating source select uses a border visible in the light theme", async () => {
+test("rating source checkboxes use a border visible in the light theme", async () => {
   const src = await read("src", "pages", "settings.astro");
-  const i = src.indexOf('id="rating-source-select"');
-  const tag = src.slice(i, i + 400);
-  assert.doesNotMatch(tag, /border-zinc-700/);
+  const i = src.indexOf('id="rating-sources-group"');
+  assert.ok(i >= 0, "multi-select rating sources group present");
+  const tag = src.slice(i, i + 600);
+  assert.match(tag, /rating-source-checkbox/);
   assert.match(tag, /border-zinc-600/);
 });

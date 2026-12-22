@@ -1,4 +1,9 @@
-"""Third-party ratings (IMDb, Rotten Tomatoes, Metacritic, ...) via MDBList.
+"""Third-party ratings (IMDb, Rotten Tomatoes, Metacritic, ...) via MDBList or OMDb.
+
+MDBList is the richer source (it is the only one with the Rotten Tomatoes
+audience/Popcornmeter score). When no MDBList key is configured but the user
+set an OMDb key in Settings, OMDb fills IMDb, Rotten Tomatoes (critics/
+Tomatometer) and Metacritic instead - OMDb has no audience score.
 
 MDBList's per-title endpoint (``GET /tmdb/{movie|show}/{id}``) returns every
 source in one ``ratings`` array, so one call fills one ``external_ratings``
@@ -14,6 +19,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import re
 import time
 from datetime import datetime, timedelta
 from core.timeutil import utcnow
@@ -41,6 +48,25 @@ SOURCES: dict[str, tuple[str, ...]] = {
     "trakt": ("trakt",),
 }
 MEDIA_TYPES = {"movie": "movie", "tv": "show", "series": "show", "show": "show"}
+
+# Canonical display order for the multi-select rating preference.
+ALL_SOURCES = ("tmdb", "imdb", "popcornmeter", "tomatometer", "metacritic", "letterboxd", "trakt")
+
+
+def normalize_sources(sources, legacy_source: str | None = None, legacy_show_tmdb: bool = False) -> list[str]:
+    """Ordered, de-duplicated list of sources to show together.
+
+    ``sources`` is the stored multi-select value; when it is None (user never
+    touched the new setting) the legacy single-source pair is translated:
+    "tmdb" -> ["tmdb"], "imdb" -> ["imdb"], "imdb"+show_tmdb -> ["tmdb","imdb"].
+    An explicit empty list stays empty (show no ratings).
+    """
+    if sources is None:
+        if not legacy_source or legacy_source == "tmdb" or legacy_source not in SOURCES:
+            return ["tmdb"]
+        return (["tmdb"] if legacy_show_tmdb else []) + [legacy_source]
+    picked = {s for s in sources if s in ALL_SOURCES}
+    return [s for s in ALL_SOURCES if s in picked]
 
 FRESH_FOR = timedelta(hours=24)
 KEEP_FOR = timedelta(days=30)        # how far back the page bootstrap map looks
@@ -126,6 +152,63 @@ def parse(data: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
+def parse_omdb(data: Any) -> dict[str, dict[str, Any]]:
+    """OMDb item response -> {source: {"value", "votes", "url"}}.
+
+    OMDb provides IMDb (imdbRating), Rotten Tomatoes critics (Ratings array)
+    and Metacritic (Metascore). It has NO Rotten Tomatoes audience score, so
+    popcornmeter is never filled from OMDb.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    if not isinstance(data, dict) or data.get("Response") == "False":
+        return out
+    imdb_id = data.get("imdbID")
+    imdb_url = f"https://www.imdb.com/title/{imdb_id}/" if isinstance(imdb_id, str) and re.fullmatch(r"tt\d+", imdb_id) else None
+    def num(raw):
+        try:
+            return float(str(raw).replace(",", ""))
+        except (TypeError, ValueError):
+            return None
+    rating = num(data.get("imdbRating"))
+    if rating is not None:
+        votes = num(data.get("imdbVotes"))
+        out["imdb"] = {"value": rating, "votes": int(votes) if votes is not None else None, "url": imdb_url}
+    for entry in data.get("Ratings") or []:
+        if not isinstance(entry, dict):
+            continue
+        value = num(str(entry.get("Value", "")).rstrip("%"))
+        if value is None:
+            continue
+        if entry.get("Source") == "Rotten Tomatoes":
+            out["tomatometer"] = {"value": value, "votes": None, "url": None}
+        elif entry.get("Source") == "Metacritic":
+            out.setdefault("metacritic", {"value": value, "votes": None, "url": None})
+    meta = num(data.get("Metascore"))
+    if meta is not None:
+        out.setdefault("metacritic", {"value": meta, "votes": None, "url": None})
+    return out
+
+
+async def resolve_omdb_key(db: AsyncSession, user_id: int) -> str | None:
+    """The user's OMDb key from Settings, else the OMDB_API_KEY env fallback."""
+    user_key = (await db.execute(
+        select(UserSettings.omdb_api_key).where(UserSettings.user_id == user_id)
+    )).scalar_one_or_none()
+    return user_key or os.environ.get("OMDB_API_KEY") or None
+
+
+async def resolve_tmdb_key(db: AsyncSession, user_id: int) -> str | None:
+    """User TMDB key, else admin global (env fallback lives in core.tmdb)."""
+    user_key = (await db.execute(
+        select(UserSettings.tmdb_api_key).where(UserSettings.user_id == user_id)
+    )).scalar_one_or_none()
+    if user_key:
+        return user_key
+    return (await db.execute(
+        select(GlobalSettings.tmdb_api_key).where(GlobalSettings.id == 1)
+    )).scalar_one_or_none()
+
+
 async def resolve_api_key(db: AsyncSession, user_id: int) -> str | None:
     """The user's own MDBList key, else the admin's global one."""
     user_key = (await db.execute(
@@ -144,9 +227,63 @@ async def _load(db: AsyncSession, media_type: str, tmdb_id: int) -> ExternalRati
     )).scalar_one_or_none()
 
 
-async def _fetch_and_store(api_key: str, media_type: str, tmdb_id: int) -> dict[str, dict[str, Any]] | None:
-    """One MDBList call + upsert. Runs in its own session so it can outlive the request that started it."""
+async def _store(media_type: str, tmdb_id: int, ratings: dict) -> None:
+    from db import AsyncSessionLocal
+    async with AsyncSessionLocal() as session:
+        stmt = insert(ExternalRating).values(
+            media_type=media_type, tmdb_id=tmdb_id, ratings=ratings, fetched_at=utcnow(),
+        ).on_conflict_do_update(
+            constraint="uq_external_ratings_title",
+            set_={"ratings": ratings, "fetched_at": utcnow()},
+        )
+        await session.execute(stmt)
+        await session.commit()
+
+
+async def _fetch_omdb(omdb_key: str, tmdb_key: str | None, media_type: str, tmdb_id: int) -> dict | None:
+    """OMDb ratings for a title, via its IMDb id from TMDB external_ids."""
     global _paused_until
+    import httpx
+    from core import tmdb as tmdb_client
+    try:
+        ids = await tmdb_client.get_external_ids(tmdb_id, media_type, api_key=tmdb_key)
+    except Exception as exc:
+        logger.debug("TMDB external_ids failed for %s/%s: %s", media_type, tmdb_id, exc)
+        return None
+    imdb_id = (ids or {}).get("imdb_id")
+    if not imdb_id:
+        return {}
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get("https://www.omdbapi.com/", params={"apikey": omdb_key, "i": imdb_id})
+        if resp.status_code == 401:
+            logger.info("OMDb rejected the API key; external ratings paused for an hour")
+            _paused_until = time.monotonic() + DAILY_LIMIT_PAUSE_SECONDS
+            return None
+        if resp.status_code == 429:
+            _paused_until = time.monotonic() + DAILY_LIMIT_PAUSE_SECONDS
+            return None
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as exc:
+        logger.debug("OMDb fetch failed for %s/%s: %s", media_type, tmdb_id, exc)
+        return None
+    if isinstance(data, dict) and "limit" in str(data.get("Error", "")).lower():
+        _paused_until = time.monotonic() + DAILY_LIMIT_PAUSE_SECONDS
+        return None
+    return parse_omdb(data)
+
+
+async def _fetch_and_store(api_key: str | None, media_type: str, tmdb_id: int,
+                           omdb_key: str | None = None, tmdb_key: str | None = None) -> dict[str, dict[str, Any]] | None:
+    """One MDBList (or OMDb) call + upsert. Runs in its own session so it can outlive the request."""
+    global _paused_until
+    if not api_key:
+        ratings = await _fetch_omdb(omdb_key, tmdb_key, media_type, tmdb_id) if omdb_key else None
+        if ratings is None:
+            return None
+        await _store(media_type, tmdb_id, ratings)
+        return ratings
     try:
         data = await mdblist_client._request_json(
             "GET", f"/tmdb/{media_type}/{tmdb_id}", api_key,
@@ -163,21 +300,13 @@ async def _fetch_and_store(api_key: str, media_type: str, tmdb_id: int) -> dict[
         return None
 
     ratings = parse(data)
-    from db import AsyncSessionLocal
-    async with AsyncSessionLocal() as session:
-        stmt = insert(ExternalRating).values(
-            media_type=media_type, tmdb_id=tmdb_id, ratings=ratings, fetched_at=utcnow(),
-        ).on_conflict_do_update(
-            constraint="uq_external_ratings_title",
-            set_={"ratings": ratings, "fetched_at": utcnow()},
-        )
-        await session.execute(stmt)
-        await session.commit()
+    await _store(media_type, tmdb_id, ratings)
     return ratings
 
 
 async def get_ratings(
     db: AsyncSession, api_key: str | None, media_type: str, tmdb_id: int,
+    omdb_key: str | None = None, tmdb_key: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     """All cached sources for a title, refreshing from MDBList when stale.
 
@@ -188,13 +317,14 @@ async def get_ratings(
     cached = sanitize(row.ratings) if row else {}
     if row and utcnow() - row.fetched_at < FRESH_FOR:
         return cached
-    if not api_key or time.monotonic() < _paused_until:
+    if (not api_key and not omdb_key) or time.monotonic() < _paused_until:
         return cached
 
     key = (media_type, tmdb_id)
     task = _inflight.get(key)
     if task is None:
-        task = asyncio.get_running_loop().create_task(_fetch_and_store(api_key, media_type, tmdb_id))
+        task = asyncio.get_running_loop().create_task(
+            _fetch_and_store(api_key, media_type, tmdb_id, omdb_key=omdb_key, tmdb_key=tmdb_key))
         _inflight[key] = task
         task.add_done_callback(lambda _t, k=key: _inflight.pop(k, None))
     try:
@@ -230,3 +360,32 @@ async def cached_map(db: AsyncSession, source: str) -> tuple[dict[str, float], l
         if now - fetched_at >= FRESH_FOR:
             stale.append(short)
     return values, stale, missing
+
+
+async def cached_map_multi(db: AsyncSession, sources: list[str]) -> tuple[dict, dict, list[str]]:
+    """cached_map for several sources at once: (values, missing, stale).
+
+    values/missing are keyed by source, then by "m123"/"s45" title key.
+    """
+    ext = [s for s in sources if s in SOURCES]
+    values: dict[str, dict[str, float]] = {s: {} for s in ext}
+    missing: dict[str, list[str]] = {s: [] for s in ext}
+    stale: list[str] = []
+    if not ext:
+        return values, missing, stale
+    now = utcnow()
+    rows = (await db.execute(
+        select(ExternalRating.media_type, ExternalRating.tmdb_id, ExternalRating.ratings, ExternalRating.fetched_at)
+        .where(ExternalRating.fetched_at >= now - KEEP_FOR)
+    )).all()
+    for media_type, tmdb_id, ratings, fetched_at in rows:
+        short = ("m" if media_type == "movie" else "s") + str(tmdb_id)
+        for source in ext:
+            entry = (ratings or {}).get(source)
+            if entry and entry.get("value") is not None:
+                values[source][short] = entry["value"]
+            else:
+                missing[source].append(short)
+        if now - fetched_at >= FRESH_FOR:
+            stale.append(short)
+    return values, missing, stale
