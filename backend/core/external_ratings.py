@@ -334,6 +334,58 @@ async def get_ratings(
     return cached if fresh is None else sanitize(fresh)
 
 
+async def get_ratings_bulk(
+    db: AsyncSession, api_key: str | None, media_type: str, tmdb_ids: list[int],
+    omdb_key: str | None = None, tmdb_key: str | None = None,
+) -> dict[int, dict[str, dict[str, Any]]]:
+    """Ratings for many titles at once, for batch consumers (dynamic lists).
+
+    Fresh cached rows are returned as-is; missing/stale titles are fetched
+    (MDBList, or OMDb when no MDBList key) with bounded concurrency and
+    cached. Unlike get_ratings there is no page-wait timeout - a refresh
+    job can wait - but quota pauses are honored: once a 429/daily-limit
+    pause kicks in, remaining titles fall back to whatever is cached.
+    Fetch failures never raise; the title just keeps its cached values
+    (possibly {}), so callers decide what "unknown" means.
+    """
+    if not tmdb_ids:
+        return {}
+    rows = (await db.execute(
+        select(ExternalRating).where(
+            ExternalRating.media_type == media_type,
+            ExternalRating.tmdb_id.in_(tmdb_ids),
+        )
+    )).scalars().all()
+    now = utcnow()
+    result: dict[int, dict[str, dict[str, Any]]] = {}
+    to_fetch: list[int] = []
+    for tmdb_id in tmdb_ids:
+        row = next((r for r in rows if r.tmdb_id == tmdb_id), None)
+        result[tmdb_id] = sanitize(row.ratings) if row else {}
+        if row is None or now - row.fetched_at >= FRESH_FOR:
+            to_fetch.append(tmdb_id)
+    if not to_fetch or (not api_key and not omdb_key):
+        return result
+
+    semaphore = asyncio.Semaphore(8)
+
+    async def fetch_one(tmdb_id: int) -> None:
+        async with semaphore:
+            if time.monotonic() < _paused_until:
+                return
+            try:
+                fresh = await _fetch_and_store(
+                    api_key, media_type, tmdb_id, omdb_key=omdb_key, tmdb_key=tmdb_key)
+            except Exception as exc:  # _store can fail; never sink the batch
+                logger.debug("Bulk ratings fetch failed for %s/%s: %s", media_type, tmdb_id, exc)
+                return
+            if fresh is not None:
+                result[tmdb_id] = sanitize(fresh)
+
+    await asyncio.gather(*(fetch_one(tmdb_id) for tmdb_id in to_fetch))
+    return result
+
+
 async def cached_map(db: AsyncSession, source: str) -> tuple[dict[str, float], list[str], list[str]]:
     """Every cached value of one source from the last KEEP_FOR, for the page bootstrap.
 

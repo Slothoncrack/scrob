@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core import tmdb
+from core import external_ratings, tmdb
 from core.enrichment import create_media_safely
 from core.timeutil import utcnow
 from models.base import MediaType
@@ -80,8 +80,10 @@ MONETIZATION_TYPES = ("flatrate", "free", "ads", "rent", "buy")
 
 # Cap on Discover pages scanned per refresh (20 results each), so a list
 # with exclude_watched still fills up even if the owner watched most of
-# the first pages, without hammering TMDB.
+# the first pages, without hammering TMDB. External-rating post-filters
+# (IMDb/RT minimums) drop far more candidates, so they scan deeper.
 MAX_DISCOVER_PAGES = 25
+MAX_DISCOVER_PAGES_EXTERNAL = 50
 
 
 class DynamicFilters(BaseModel):
@@ -131,6 +133,11 @@ class DynamicFilters(BaseModel):
     tv_type: list[int] = Field(default_factory=list)        # series only, TMDB 0-6
     screened_theatrically: bool = False                     # series only
     include_null_first_air_dates: bool = False              # series only
+    # --- External-rating post-filters (not TMDB Discover) ---------------
+    # Applied locally after Discover against cached MDBList/OMDb ratings;
+    # titles without a rating for a set minimum are excluded.
+    min_imdb_rating: Optional[float] = Field(default=None, ge=0, le=10)
+    min_rt_audience: Optional[float] = Field(default=None, ge=0, le=100)  # Popcornmeter %
 
     @field_validator("genres", "exclude_genres")
     @classmethod
@@ -223,6 +230,10 @@ class DynamicFilters(BaseModel):
             if tv_only:
                 raise ValueError(f"Only supported for series: {', '.join(tv_only)}")
         return self
+
+    @property
+    def has_external_rating_filters(self) -> bool:
+        return self.min_imdb_rating is not None or self.min_rt_audience is not None
 
     @property
     def genre_ids(self) -> list[int]:
@@ -414,9 +425,18 @@ async def _fetch_candidates(filters: DynamicFilters, api_key: Optional[str]) -> 
     discover = tmdb.discover_movies if filters.media_type == "movie" else tmdb.discover_shows
     candidates: list[dict] = []
     seen: set[int] = set()
-    # Scan extra pages when watched titles will be dropped afterwards.
-    wanted = filters.limit * 3 if filters.exclude_watched else filters.limit
-    for page in range(1, MAX_DISCOVER_PAGES + 1):
+    # Scan extra pages when titles will be dropped afterwards: watched
+    # titles, and especially external-rating post-filters, which can
+    # reject most candidates (unknown rating counts as below minimum).
+    if filters.has_external_rating_filters:
+        multiplier = 8 if filters.exclude_watched else 5
+        max_pages = MAX_DISCOVER_PAGES_EXTERNAL
+    elif filters.exclude_watched:
+        multiplier, max_pages = 3, MAX_DISCOVER_PAGES
+    else:
+        multiplier, max_pages = 1, MAX_DISCOVER_PAGES
+    wanted = filters.limit * multiplier
+    for page in range(1, max_pages + 1):
         data = await discover(
             page=page,
             discover_params=filters.to_discover_params(),
@@ -437,6 +457,69 @@ async def _fetch_candidates(filters: DynamicFilters, api_key: Optional[str]) -> 
     return candidates
 
 
+def _passes_external_ratings(ratings: dict, filters: DynamicFilters) -> bool:
+    """True when every set external-rating minimum is met.
+
+    A title with no value for a set minimum (never fetched, source has
+    nothing, or fetch failed/paused) does not pass - "unknown" is treated
+    as below the minimum, never as a pass.
+    """
+    checks = (
+        ("imdb", filters.min_imdb_rating),
+        ("popcornmeter", filters.min_rt_audience),
+    )
+    for source, minimum in checks:
+        if minimum is None:
+            continue
+        value = (ratings.get(source) or {}).get("value")
+        if value is None or value < minimum:
+            return False
+    return True
+
+
+async def _apply_external_rating_filters(
+    db: AsyncSession,
+    user_id: int,
+    candidates: list[dict],
+    filters: DynamicFilters,
+    tmdb_key: Optional[str],
+) -> list[dict]:
+    """Keep candidates meeting the IMDb/RT-audience minimums, up to limit.
+
+    Candidates are checked in Discover order in chunks, fetching/caching
+    external ratings per chunk and stopping as soon as the list is full,
+    so a refresh never burns MDBList/OMDb quota on titles it won't use.
+    Note OMDb has no Rotten Tomatoes audience score: with only an OMDb
+    key, min_rt_audience can only pass titles already cached from
+    MDBList. Rating fetch failures exclude the title for this refresh
+    (unknown = below minimum) instead of failing the whole refresh; the
+    list fills progressively as the cache warms on later refreshes.
+    """
+    media_type = "movie" if filters.media_type == "movie" else "show"
+    mdblist_key = await external_ratings.resolve_api_key(db, user_id)
+    omdb_key = await external_ratings.resolve_omdb_key(db, user_id)
+    kept: list[dict] = []
+    chunk_size = 40
+    for start in range(0, len(candidates), chunk_size):
+        if len(kept) >= filters.limit:
+            break
+        chunk = candidates[start:start + chunk_size]
+        try:
+            ratings_by_id = await external_ratings.get_ratings_bulk(
+                db, mdblist_key, media_type, [c["id"] for c in chunk],
+                omdb_key=omdb_key, tmdb_key=tmdb_key,
+            )
+        except Exception:
+            logger.exception("External ratings lookup failed during dynamic list refresh")
+            ratings_by_id = {}
+        for candidate in chunk:
+            if _passes_external_ratings(ratings_by_id.get(candidate["id"]) or {}, filters):
+                kept.append(candidate)
+                if len(kept) >= filters.limit:
+                    break
+    return kept
+
+
 async def refresh_dynamic_list(
     db: AsyncSession,
     lst: ListModel,
@@ -455,6 +538,9 @@ async def refresh_dynamic_list(
         if filters.exclude_watched:
             watched = await _watched_tmdb_ids(db, lst.user_id, media_type)
             candidates = [c for c in candidates if c.get("id") not in watched]
+        if filters.has_external_rating_filters:
+            candidates = await _apply_external_rating_filters(
+                db, lst.user_id, candidates, filters, tmdb_key=api_key)
         candidates = candidates[: filters.limit]
 
         media_rows: list[Media] = []

@@ -59,3 +59,21 @@ test("collecting an edit preserves API-only filters", async () => {
   // FastAPI validation detail arrays are surfaced, not swallowed
   assert.match(lib, /Array\.isArray\(detail\)/);
 });
+
+test("external rating minimums are wired through prefill and collect", async () => {
+  const fields = await read("src", "components", "DynamicListFilterFields.astro");
+  assert.ok(fields.includes("${prefix}-min-imdb-rating"), "IMDb minimum field is prefix-namespaced");
+  assert.ok(fields.includes("${prefix}-min-rt-audience"), "RT audience minimum field is prefix-namespaced");
+  assert.match(fields, /list_dynamic_external_ratings_hint/);
+  const lib = await read("src", "lib", "dynamicListForm.ts");
+  assert.match(lib, /setValue\(`\$\{prefix\}-min-imdb-rating`, f\.min_imdb_rating\)/);
+  assert.match(lib, /setValue\(`\$\{prefix\}-min-rt-audience`, f\.min_rt_audience\)/);
+  assert.match(lib, /min_imdb_rating: num\(`\$\{prefix\}-min-imdb-rating`\)/);
+  assert.match(lib, /min_rt_audience: num\(`\$\{prefix\}-min-rt-audience`\)/);
+  for (const locale of ["en.json", "es-ES.json", "fr.json", "pt-PT.json"]) {
+    const messages = JSON.parse(await read("messages", locale));
+    assert.ok(messages.list_dynamic_min_imdb_rating, `${locale} has IMDb minimum label`);
+    assert.ok(messages.list_dynamic_min_rt_audience, `${locale} has RT audience minimum label`);
+    assert.ok(messages.list_dynamic_external_ratings_hint, `${locale} has external ratings hint`);
+  }
+});

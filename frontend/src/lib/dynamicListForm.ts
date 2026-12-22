@@ -93,6 +93,8 @@ export function prefillDynamicFilterForm(prefix: string, config: any) {
   setValue(`${prefix}-media-type`, f.media_type || 'movie');
   renderDynamicGenres(prefix, { genres: f.genres || [], exclude_genres: f.exclude_genres || [] });
   setValue(`${prefix}-min-rating`, f.min_rating);
+  setValue(`${prefix}-min-imdb-rating`, f.min_imdb_rating);
+  setValue(`${prefix}-min-rt-audience`, f.min_rt_audience);
   setValue(`${prefix}-year-from`, f.year_from);
   setValue(`${prefix}-year-to`, f.year_to);
   setValue(`${prefix}-sort`, f.sort_by || 'popularity');
@@ -144,6 +146,8 @@ export function collectDynamicFilters(prefix: string, base: any = {}) {
     genres: checkedValues(`${prefix}-genre`),
     exclude_genres: checkedValues(`${prefix}-exclude-genre`),
     min_rating: num(`${prefix}-min-rating`),
+    min_imdb_rating: num(`${prefix}-min-imdb-rating`),
+    min_rt_audience: num(`${prefix}-min-rt-audience`),
     year_from: num(`${prefix}-year-from`),
     year_to: num(`${prefix}-year-to`),
     awards: checkedValues(`${prefix}-award`),

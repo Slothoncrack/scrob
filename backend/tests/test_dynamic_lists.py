@@ -27,6 +27,30 @@ class DynamicFiltersTests(unittest.TestCase):
         self.assertEqual(f.genre_ids, [53])
         self.assertEqual(f.tmdb_sort_by, "popularity.desc")
 
+    def test_external_rating_minimums_validated(self) -> None:
+        f = dl.DynamicFilters(min_imdb_rating=7.0, min_rt_audience=75)
+        self.assertTrue(f.has_external_rating_filters)
+        self.assertFalse(dl.DynamicFilters().has_external_rating_filters)
+        # Post-filters are not Discover params.
+        params = f.to_discover_params()
+        self.assertNotIn("min_imdb_rating", params)
+        with self.assertRaises(ValidationError):
+            dl.DynamicFilters(min_imdb_rating=10.5)
+        with self.assertRaises(ValidationError):
+            dl.DynamicFilters(min_rt_audience=101)
+
+    def test_passes_external_ratings(self) -> None:
+        f = dl.DynamicFilters(min_imdb_rating=7.0, min_rt_audience=75)
+        good = {"imdb": {"value": 7.5}, "popcornmeter": {"value": 80}}
+        self.assertTrue(dl._passes_external_ratings(good, f))
+        self.assertFalse(dl._passes_external_ratings(
+            {"imdb": {"value": 6.9}, "popcornmeter": {"value": 80}}, f))
+        self.assertFalse(dl._passes_external_ratings(
+            {"imdb": {"value": 7.5}, "popcornmeter": {"value": 74}}, f))
+        # Unknown rating = below minimum, never a pass.
+        self.assertFalse(dl._passes_external_ratings({"imdb": {"value": 9.0}}, f))
+        self.assertFalse(dl._passes_external_ratings({}, f))
+
     def test_unknown_genre_rejected(self) -> None:
         with self.assertRaises(ValidationError):
             dl.DynamicFilters(genres=["Cyberpunk"])
@@ -141,6 +165,63 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 titles.append(media.title)
             self.assertEqual(titles, ["Great Thriller", "Another Great One"])
             self.assertIsNotNone(config.last_refreshed_at)
+            self.assertIsNone(config.last_error)
+
+    async def test_refresh_applies_external_rating_post_filter(self) -> None:
+        page = {"results": [
+            _movie(2, "Passes Both"),
+            _movie(3, "IMDb Too Low"),
+            _movie(4, "No Ratings Known"),
+            _movie(5, "Also Passes"),
+            _movie(6, "Beyond Limit"),
+        ], "total_pages": 1}
+        ratings = {
+            2: {"imdb": {"value": 8.1}, "popcornmeter": {"value": 90}},
+            3: {"imdb": {"value": 6.0}, "popcornmeter": {"value": 95}},
+            4: {},
+            5: {"imdb": {"value": 7.0}, "popcornmeter": {"value": 75}},
+            6: {"imdb": {"value": 9.0}, "popcornmeter": {"value": 99}},
+        }
+        async with self.session() as db:
+            lst, config = await self._load(db)
+            config.filters = dl.DynamicFilters(
+                genres=["Thriller"], limit=2,
+                min_imdb_rating=7.0, min_rt_audience=75,
+            ).model_dump()
+            await db.commit()
+            with patch.object(dl.tmdb, "discover_movies", new=AsyncMock(return_value=page)), \
+                 patch.object(dl.external_ratings, "resolve_api_key", new=AsyncMock(return_value="mdb")), \
+                 patch.object(dl.external_ratings, "resolve_omdb_key", new=AsyncMock(return_value="omdb")), \
+                 patch.object(dl.external_ratings, "get_ratings_bulk",
+                              new=AsyncMock(return_value=ratings)) as bulk:
+                result = await dl.refresh_dynamic_list(db, lst, config, api_key="k")
+            self.assertEqual(result["item_count"], 2)
+            bulk.assert_awaited()
+            items = (await db.execute(
+                select(ListItem).order_by(ListItem.sort_order)
+            )).scalars().all()
+            titles = []
+            for item in items:
+                media = (await db.execute(select(Media).where(Media.id == item.media_id))).scalar_one()
+                titles.append(media.title)
+            self.assertEqual(titles, ["Passes Both", "Also Passes"])
+
+    async def test_refresh_external_filter_failure_excludes_not_crashes(self) -> None:
+        page = {"results": [_movie(2, "Great Thriller")], "total_pages": 1}
+        async with self.session() as db:
+            lst, config = await self._load(db)
+            config.filters = dl.DynamicFilters(
+                genres=["Thriller"], limit=2, min_imdb_rating=7.0,
+            ).model_dump()
+            await db.commit()
+            with patch.object(dl.tmdb, "discover_movies", new=AsyncMock(return_value=page)), \
+                 patch.object(dl.external_ratings, "resolve_api_key", new=AsyncMock(return_value=None)), \
+                 patch.object(dl.external_ratings, "resolve_omdb_key", new=AsyncMock(return_value=None)), \
+                 patch.object(dl.external_ratings, "get_ratings_bulk",
+                              new=AsyncMock(side_effect=RuntimeError("MDBList down"))):
+                result = await dl.refresh_dynamic_list(db, lst, config, api_key="k")
+            # Unknown rating -> excluded, but the refresh itself succeeds.
+            self.assertEqual(result["item_count"], 0)
             self.assertIsNone(config.last_error)
 
     async def test_refresh_replaces_stale_items_and_records_error(self) -> None:
