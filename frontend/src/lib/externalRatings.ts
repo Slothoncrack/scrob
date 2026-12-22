@@ -50,18 +50,18 @@ const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 export const TMDB_STAR_HTML = (rating: string) =>
-  `<span class="text-yellow-400 inline-flex items-center gap-1"><span class="leading-none">★</span>${escapeHtml(String(rating))}</span>`;
+  `<span class="text-yellow-400 inline-flex items-center gap-0.5"><span class="leading-none">★</span>${escapeHtml(String(rating))}</span>`;
 
 /** Keys are "m"/"s" + numeric TMDB id; anything else must never reach a fetch path. */
 export const isValidRatingKey = (key: unknown): key is string => typeof key === "string" && /^[ms]\d{1,12}$/.test(key);
-export const SEPARATOR_HTML = `<span class="ext-sep w-px h-3 bg-zinc-600 mx-0.5"></span>`;
+export const SEPARATOR_HTML = `<span class="ext-sep w-px h-3 bg-zinc-600"></span>`;
 
 /** Inner HTML of the external part of a badge: value, "–" when MDBList has none, "…" while loading. */
 export function extPartHtml(source: ExtSource, value: number | null, pending = false): string {
   const meta = SOURCE_META[source];
   const text = pending ? "…" : value == null ? "–" : formatValue(source, value);
   const cls = pending ? "text-white/70 animate-pulse" : "text-white";
-  return `<span class="ext-rt inline-flex items-center gap-1 ${cls}" title="${meta.name}"><span class="sr-only">${meta.name} </span>${prefixHtml(source)}${text}</span>`;
+  return `<span class="ext-rt inline-flex items-center gap-0.5 ${cls}" title="${meta.name}"><span class="sr-only">${meta.name} </span>${prefixHtml(source)}${text}</span>`;
 }
 
 export const ALL_SOURCES: RatingSource[] = ["tmdb", "imdb", "popcornmeter", "tomatometer", "metacritic", "letterboxd", "trakt"];

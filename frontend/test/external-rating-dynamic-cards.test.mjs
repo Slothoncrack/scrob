@@ -32,3 +32,20 @@ test("rating source checkboxes use a border visible in the light theme", async (
   assert.match(tag, /rating-source-checkbox/);
   assert.match(tag, /border-zinc-600/);
 });
+
+test("poster rating pill reserves room for the top-right overlay button", async () => {
+  // Jonas screenshot 2026-12-22: multi-source pill ran under the trash
+  // button on 2-column mobile list cards. Every badge variant must cap
+  // its width at calc(100% - 3rem): left offset + 28px button + gap.
+  for (const file of [
+    ["src", "components", "MediaCard.astro"],
+    ["src", "pages", "index.astro"],
+    ["src", "pages", "next-up.astro"],
+    ["src", "pages", "list", "[id].astro"],
+    ["public", "external-ratings-client.js"],
+  ]) {
+    const src = await read(...file);
+    assert.match(src, /ext-rate[^"]*max-w-\[calc\(100%-3rem\)\]|max-w-\[calc\(100%-3rem\)\]/, `${file.join("/")} badge reserves button space`);
+    assert.doesNotMatch(src, /max-w-\[calc\(100%-1rem\)\]/, `${file.join("/")} no full-width badge`);
+  }
+});

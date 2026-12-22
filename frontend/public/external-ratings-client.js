@@ -40,10 +40,10 @@
     return f === "pct" ? Math.round(v) + "%" : f === "int" ? String(Math.round(v)) : Number(v).toFixed(1);
   };
   const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const star = (r) => '<span class="text-yellow-400 inline-flex items-center gap-1"><span class="leading-none">★</span>' + escHtml(r) + "</span>";
-  const sep = '<span class="ext-sep w-px h-3 bg-zinc-600 mx-0.5"></span>';
+  const star = (r) => '<span class="text-yellow-400 inline-flex items-center gap-0.5"><span class="leading-none">★</span>' + escHtml(r) + "</span>";
+  const sep = '<span class="ext-sep w-px h-3 bg-zinc-600"></span>';
   const ext = (source, text, pending) =>
-    '<span class="ext-rt inline-flex items-center gap-1 ' + (pending ? "text-white/70 animate-pulse" : "text-white") +
+    '<span class="ext-rt inline-flex items-center gap-0.5 ' + (pending ? "text-white/70 animate-pulse" : "text-white") +
     '" title="' + escHtml(D.meta[source].name) + '"><span class="sr-only">' + escHtml(D.meta[source].name) + ' </span>' + D.meta[source].prefix + text + "</span>";
 
   function badgeHtml(tmdb, key) {
@@ -88,7 +88,7 @@
     const tmdb = tmdbFor(b);
     b.classList.remove("text-yellow-400", "hidden");
     // Client-drawn badges may still carry the fixed-height single-rating pill.
-    if (b.classList.add) b.classList.add("flex", "flex-wrap", "max-w-[calc(100%-1rem)]");
+    if (b.classList.add) b.classList.add("flex", "flex-wrap", "max-w-[calc(100%-3rem)]");
     b.classList.remove("h-5");
     b.innerHTML = badgeHtml(tmdb, key);
     return stateFor(key);

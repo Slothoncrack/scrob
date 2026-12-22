@@ -33,7 +33,7 @@ const extStale = !!(ratingKey && ratingCtx?.stale.includes(ratingKey));
 // Your own rating, in a different colour from the TMDB one so they can't be confused (#341).
 const userRating = item.user_rating ? formatNumber(item.user_rating, { maximumFractionDigits: 1 }) : null;
 // Sits under the TMDB badge (top-left) so it never collides with overlay buttons in the top-right corner.
-const ratingTop = extBadge && (ratingCtx?.sources.length ?? 0) > 2 ? "top-16" : (rating || extBadge) ? "top-9" : "top-2";
+const ratingTop = extBadge && (ratingCtx?.sources.length ?? 0) > 4 ? "top-[4.25rem]" : extBadge && (ratingCtx?.sources.length ?? 0) > 2 ? "top-16" : (rating || extBadge) ? "top-9" : "top-2";
 const isEpisode = item.type === "episode";
 // A "series" item with season_number set is a season list item (see routers/lists.py) -
 // it shares media with the whole show, so it's split out from the plain whole-show case.
@@ -102,7 +102,7 @@ const inLibrary = item.in_library ?? false;
 
         {extBadge !== null && extBadge !== "" ? (
           <div
-            class="ext-rate absolute top-2 left-2 max-w-[calc(100%-1rem)] bg-black/80 backdrop-blur-md text-[11px] font-bold px-2 py-0.5 min-h-5 rounded-2xl shadow-lg border border-zinc-800 flex flex-wrap items-center gap-x-1 gap-y-0.5"
+            class="ext-rate absolute top-2 left-2 max-w-[calc(100%-3rem)] bg-black/80 backdrop-blur-md text-[10px] font-bold px-1.5 py-0.5 min-h-5 rounded-2xl shadow-lg border border-zinc-800 flex flex-wrap items-center gap-x-1 gap-y-0.5"
             data-ext-key={ratingKey}
             data-tmdb-rating={rating ?? ""}
             data-ext-stale={extStale ? "1" : undefined}
@@ -143,7 +143,7 @@ const inLibrary = item.in_library ?? false;
         )}
         {extBadge !== null && extBadge !== "" ? (
           <div
-            class="ext-rate absolute top-2 left-2 max-w-[calc(100%-1rem)] bg-black/80 backdrop-blur-md text-[11px] font-bold px-2 py-0.5 min-h-5 rounded-2xl shadow-lg border border-zinc-800 flex flex-wrap items-center gap-x-1 gap-y-0.5"
+            class="ext-rate absolute top-2 left-2 max-w-[calc(100%-3rem)] bg-black/80 backdrop-blur-md text-[10px] font-bold px-1.5 py-0.5 min-h-5 rounded-2xl shadow-lg border border-zinc-800 flex flex-wrap items-center gap-x-1 gap-y-0.5"
             data-ext-key={ratingKey}
             data-tmdb-rating={rating ?? ""}
             data-ext-stale={extStale ? "1" : undefined}
