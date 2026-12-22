@@ -31,6 +31,27 @@ test("create modal and edit dialog share the filter fields", async () => {
   }
 });
 
+test("watchable-at-home toggle maps to release types 4/5/6", async () => {
+  const fields = await read("src", "components", "DynamicListFilterFields.astro");
+  assert.ok(fields.includes("${prefix}-watchable-at-home"), "toggle is prefix-namespaced");
+  assert.match(fields, /list_dynamic_watchable_at_home/);
+  const lib = await read("src", "lib", "dynamicListForm.ts");
+  assert.match(lib, /WATCHABLE_AT_HOME_RELEASE_TYPES = \[4, 5, 6\]/);
+  // prefill: toggle on only for the exact [4,5,6] set (any order)
+  assert.match(lib, /watchableAtHome\.checked = isWatchableAtHome\(f\.release_types\)/);
+  // collect goes through releaseTypesForToggle with the stored base filters,
+  // so an API-set release_types combination survives an untouched toggle
+  assert.match(lib, /release_types: releaseTypesForToggle\(/);
+  assert.match(lib, /isWatchableAtHome\(base\.release_types\) \? \[\] : \[\.\.\.\(base\.release_types \|\| \[\]\)\]/);
+  // movies only: series never carry release_types
+  assert.match(lib, /if \(mediaType !== 'movie'\) return \[\];/);
+  for (const locale of ["en.json", "es-ES.json", "fr.json", "pt-PT.json"]) {
+    const messages = JSON.parse(await read("messages", locale));
+    assert.ok(messages.list_dynamic_watchable_at_home, `${locale} has watchable-at-home label`);
+    assert.ok(messages.list_dynamic_watchable_at_home_hint, `${locale} has watchable-at-home hint`);
+  }
+});
+
 test("collecting an edit preserves API-only filters", async () => {
   const lib = await read("src", "lib", "dynamicListForm.ts");
   // base filters are spread first, form fields override them

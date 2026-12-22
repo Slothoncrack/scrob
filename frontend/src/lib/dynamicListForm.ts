@@ -15,6 +15,27 @@ export const DYNAMIC_GENRES: Record<string, string[]> = {
   series: ['Action & Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Kids', 'Mystery', 'News', 'Reality', 'Sci-Fi & Fantasy', 'Soap', 'Talk', 'War & Politics', 'Western'],
 };
 
+// "Watchable at home" (movies only): TMDB release types digital (4),
+// physical (5) and TV (6), with no region pin, so a release anywhere in
+// the world counts and theater-only titles (types 1-3) are excluded.
+export const WATCHABLE_AT_HOME_RELEASE_TYPES = [4, 5, 6];
+
+export function isWatchableAtHome(releaseTypes: unknown): boolean {
+  if (!Array.isArray(releaseTypes)) return false;
+  const sorted = [...releaseTypes].sort((a, b) => a - b);
+  return sorted.length === WATCHABLE_AT_HOME_RELEASE_TYPES.length
+    && sorted.every((t, i) => t === WATCHABLE_AT_HOME_RELEASE_TYPES[i]);
+}
+
+// Toggling on sets exactly [4, 5, 6]. Toggling off clears release_types
+// only when it was that exact set; any other (API-set) combination is
+// preserved untouched. Series never carry release_types (movies only).
+export function releaseTypesForToggle(checked: boolean, base: any = {}, mediaType = 'movie'): number[] {
+  if (mediaType !== 'movie') return [];
+  if (checked) return [...WATCHABLE_AT_HOME_RELEASE_TYPES];
+  return isWatchableAtHome(base.release_types) ? [] : [...(base.release_types || [])];
+}
+
 export function parseIdList(value: string): number[] {
   return (value || '')
     .split(',')
@@ -94,6 +115,8 @@ export function prefillDynamicFilterForm(prefix: string, config: any) {
   setValue(`${prefix}-networks`, (f.network_ids || []).join(', '));
   const excludeWatched = el<HTMLInputElement>(`${prefix}-exclude-watched`);
   if (excludeWatched) excludeWatched.checked = f.exclude_watched !== false;
+  const watchableAtHome = el<HTMLInputElement>(`${prefix}-watchable-at-home`);
+  if (watchableAtHome) watchableAtHome.checked = isWatchableAtHome(f.release_types);
 }
 
 // Reads the form back into a filters object. `base` is the list's current
@@ -109,9 +132,15 @@ export function collectDynamicFilters(prefix: string, base: any = {}) {
   const ids = (id: string) => parseIdList(el<HTMLInputElement>(id)?.value || '');
   const origin = text(`${prefix}-origin`);
   const baseOrigins: string[] = base.origin_countries || [];
+  const mediaType = el<HTMLSelectElement>(`${prefix}-media-type`)?.value || 'movie';
   return {
     ...base,
-    media_type: el<HTMLSelectElement>(`${prefix}-media-type`)?.value || 'movie',
+    media_type: mediaType,
+    release_types: releaseTypesForToggle(
+      el<HTMLInputElement>(`${prefix}-watchable-at-home`)?.checked ?? false,
+      base,
+      mediaType,
+    ),
     genres: checkedValues(`${prefix}-genre`),
     exclude_genres: checkedValues(`${prefix}-exclude-genre`),
     min_rating: num(`${prefix}-min-rating`),

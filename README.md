@@ -577,6 +577,7 @@ A dynamic list is defined by filters rather than by picking titles one by one. C
 - **Media type** (movies or shows) and **genres** to include (any of) or exclude
 - **Minimum rating**, **release year range**, sort order and maximum item count
 - **Exclude watched** (on by default), so titles drop off as you watch them and new matches take their place
+- **Watchable at home** (movies): only titles with a digital, physical or TV release anywhere in the world (TMDB release types 4/5/6, no region pin), excluding theater-only titles
 - **Refresh interval** in hours (default: daily)
 - **Awards presets** (Academy Award winner, BAFTA nominated, Golden Globe, Palme d'Or, Emmy nominated), original language, origin country, runtime range, certification cap, watch providers/region, and TMDB keyword/cast/company/network IDs
 
