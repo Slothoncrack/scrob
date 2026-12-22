@@ -1,6 +1,6 @@
 import os
 import unittest
-from datetime import timedelta
+from datetime import date, timedelta
 from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault("SECRET_KEY", "test")
@@ -220,6 +220,26 @@ class DiscoverParamsTests(unittest.TestCase):
             dl.DynamicFilters(media_type="series", cast_ids=[287])
         with self.assertRaises(ValidationError):
             dl.DynamicFilters(network_ids=[213])
+
+    def test_release_types_scope_release_date_to_today(self) -> None:
+        # A future digital release entry must not already match
+        # "watchable at home": release_date.lte=today scopes the
+        # with_release_type check to entries dated today or earlier.
+        f = dl.DynamicFilters(release_types=[4, 5, 6])
+        params = f.to_discover_params()
+        self.assertEqual(params["with_release_type"], "4|5|6")
+        self.assertEqual(params["release_date.lte"], date.today().isoformat())
+
+    def test_release_date_lte_absent_without_release_types(self) -> None:
+        params = dl.DynamicFilters().to_discover_params()
+        self.assertNotIn("with_release_type", params)
+        self.assertNotIn("release_date.lte", params)
+
+    def test_release_date_lte_coexists_with_user_date_bounds(self) -> None:
+        f = dl.DynamicFilters(release_types=[4], year_to=2020)
+        params = f.to_discover_params()
+        self.assertEqual(params["release_date.lte"], date.today().isoformat())
+        self.assertEqual(params["primary_release_date.lte"], "2020-12-31")
 
     def test_watch_providers_require_region(self) -> None:
         with self.assertRaises(ValidationError):

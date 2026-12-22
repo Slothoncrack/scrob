@@ -318,6 +318,16 @@ class DynamicFilters(BaseModel):
                 params["region"] = self.region
             if self.release_types:
                 params["with_release_type"] = "|".join(map(str, self.release_types))
+                # with_release_type alone only checks that a release entry
+                # of those types exists, even if its date is still in the
+                # future (e.g. a digital release announced for next week
+                # would already match "watchable at home"). Scoping the
+                # release_date window to today makes TMDB count only
+                # entries of those types dated today or earlier. Computed
+                # at refresh time, never stored in the filters; separate
+                # from primary_release_date.lte (year_to/release_date_to),
+                # which stays as the user set it.
+                params["release_date.lte"] = date.today().isoformat()
             if self.certification_country:
                 params["certification_country"] = self.certification_country
             if self.certification:
