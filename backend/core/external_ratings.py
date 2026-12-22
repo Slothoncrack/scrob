@@ -77,6 +77,51 @@ RATE_LIMIT_PAUSE_SECONDS = 60
 _paused_until = 0.0
 _inflight: dict[tuple[str, int], asyncio.Task] = {}
 
+# Per-service rate-limit state for the Settings UI (in-memory; resets on
+# restart). The global _paused_until still gates every fetch exactly as
+# before - this only records *which* service caused the pause and why.
+# service -> {"reason", "paused_until" (monotonic), "paused_until_wall",
+#             "last_occurrence" (wall, naive UTC)}
+_service_status: dict[str, dict[str, Any]] = {}
+SERVICES = ("mdblist", "omdb")
+SERVICE_LABELS = {"mdblist": "MDBList", "omdb": "OMDb"}
+
+
+def _pause(service: str, reason: str, seconds: float) -> None:
+    """Pause external-rating fetches and record why, for the status endpoint."""
+    global _paused_until
+    _paused_until = max(_paused_until, time.monotonic() + seconds)
+    now = utcnow()
+    _service_status[service] = {
+        "reason": reason,  # rate_limited | daily_limit | invalid_key
+        "paused_until": time.monotonic() + seconds,
+        "paused_until_wall": now + timedelta(seconds=seconds),
+        "last_occurrence": now,
+    }
+
+
+def service_status() -> list[dict[str, Any]]:
+    """Rate-limit state per ratings service, for Settings -> Display.
+
+    ``state`` is "paused" while the pause is still in effect, else "ok".
+    Timestamps are ISO-8601 UTC (``Z``); ``paused_until``/``last_occurrence``
+    are None when the service was never limited since startup.
+    """
+    now_mono = time.monotonic()
+    out = []
+    for service in SERVICES:
+        entry = _service_status.get(service)
+        active = bool(entry) and entry["paused_until"] > now_mono
+        out.append({
+            "service": service,
+            "label": SERVICE_LABELS[service],
+            "state": "paused" if active else "ok",
+            "reason": entry["reason"] if entry else None,
+            "paused_until": entry["paused_until_wall"].isoformat() + "Z" if entry else None,
+            "last_occurrence": entry["last_occurrence"].isoformat() + "Z" if entry else None,
+        })
+    return out
+
 _URL_BASES = {
     "tomatometer": "https://www.rottentomatoes.com",
     "popcornmeter": "https://www.rottentomatoes.com",
@@ -242,7 +287,6 @@ async def _store(media_type: str, tmdb_id: int, ratings: dict) -> None:
 
 async def _fetch_omdb(omdb_key: str, tmdb_key: str | None, media_type: str, tmdb_id: int) -> dict | None:
     """OMDb ratings for a title, via its IMDb id from TMDB external_ids."""
-    global _paused_until
     import httpx
     from core import tmdb as tmdb_client
     try:
@@ -258,10 +302,10 @@ async def _fetch_omdb(omdb_key: str, tmdb_key: str | None, media_type: str, tmdb
             resp = await client.get("https://www.omdbapi.com/", params={"apikey": omdb_key, "i": imdb_id})
         if resp.status_code == 401:
             logger.info("OMDb rejected the API key; external ratings paused for an hour")
-            _paused_until = time.monotonic() + DAILY_LIMIT_PAUSE_SECONDS
+            _pause("omdb", "invalid_key", DAILY_LIMIT_PAUSE_SECONDS)
             return None
         if resp.status_code == 429:
-            _paused_until = time.monotonic() + DAILY_LIMIT_PAUSE_SECONDS
+            _pause("omdb", "daily_limit", DAILY_LIMIT_PAUSE_SECONDS)
             return None
         resp.raise_for_status()
         data = resp.json()
@@ -269,7 +313,7 @@ async def _fetch_omdb(omdb_key: str, tmdb_key: str | None, media_type: str, tmdb
         logger.debug("OMDb fetch failed for %s/%s: %s", media_type, tmdb_id, exc)
         return None
     if isinstance(data, dict) and "limit" in str(data.get("Error", "")).lower():
-        _paused_until = time.monotonic() + DAILY_LIMIT_PAUSE_SECONDS
+        _pause("omdb", "daily_limit", DAILY_LIMIT_PAUSE_SECONDS)
         return None
     return parse_omdb(data)
 
@@ -277,7 +321,6 @@ async def _fetch_omdb(omdb_key: str, tmdb_key: str | None, media_type: str, tmdb
 async def _fetch_and_store(api_key: str | None, media_type: str, tmdb_id: int,
                            omdb_key: str | None = None, tmdb_key: str | None = None) -> dict[str, dict[str, Any]] | None:
     """One MDBList (or OMDb) call + upsert. Runs in its own session so it can outlive the request."""
-    global _paused_until
     if not api_key:
         ratings = await _fetch_omdb(omdb_key, tmdb_key, media_type, tmdb_id) if omdb_key else None
         if ratings is None:
@@ -290,12 +333,12 @@ async def _fetch_and_store(api_key: str | None, media_type: str, tmdb_id: int,
             ignore_statuses={404}, rate_limit_retries=0,
         )
     except mdblist_client.MDBListDailyLimitError:
-        _paused_until = time.monotonic() + DAILY_LIMIT_PAUSE_SECONDS
+        _pause("mdblist", "daily_limit", DAILY_LIMIT_PAUSE_SECONDS)
         logger.info("MDBList daily limit reached; external ratings paused for an hour")
         return None
     except mdblist_client.MDBListAPIError as exc:
         if "(429)" in str(exc):
-            _paused_until = time.monotonic() + RATE_LIMIT_PAUSE_SECONDS
+            _pause("mdblist", "rate_limited", RATE_LIMIT_PAUSE_SECONDS)
         logger.debug("External ratings fetch failed for %s/%s: %s", media_type, tmdb_id, exc)
         return None
 

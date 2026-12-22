@@ -219,3 +219,76 @@ class ParseOmdbTests(unittest.TestCase):
     def test_not_found_and_na(self):
         self.assertEqual(er.parse_omdb({"Response": "False", "Error": "Movie not found!"}), {})
         self.assertEqual(er.parse_omdb({"Response": "True", "imdbRating": "N/A", "Ratings": []}), {})
+
+
+class ServiceStatusTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        er._paused_until = 0.0
+        er._service_status.clear()
+        er._inflight.clear()
+
+    def tearDown(self) -> None:
+        er._paused_until = 0.0
+        er._service_status.clear()
+
+    def test_ok_by_default(self) -> None:
+        status = {s["service"]: s for s in er.service_status()}
+        self.assertEqual(status["mdblist"]["state"], "ok")
+        self.assertEqual(status["omdb"]["state"], "ok")
+        self.assertIsNone(status["mdblist"]["reason"])
+        self.assertIsNone(status["mdblist"]["paused_until"])
+
+    def test_pause_records_reason_and_wall_clock(self) -> None:
+        er._pause("mdblist", "daily_limit", 3600)
+        entry = {s["service"]: s for s in er.service_status()}["mdblist"]
+        self.assertEqual(entry["state"], "paused")
+        self.assertEqual(entry["label"], "MDBList")
+        self.assertEqual(entry["reason"], "daily_limit")
+        self.assertTrue(entry["paused_until"].endswith("Z"))
+        self.assertTrue(entry["last_occurrence"].endswith("Z"))
+        # Global gate still applies exactly as before.
+        self.assertGreater(er._paused_until, 0)
+
+    def test_expired_pause_reports_ok_but_keeps_last_occurrence(self) -> None:
+        er._pause("omdb", "rate_limited", -1)  # already expired
+        entry = {s["service"]: s for s in er.service_status()}["omdb"]
+        self.assertEqual(entry["state"], "ok")
+        self.assertEqual(entry["reason"], "rate_limited")
+        self.assertIsNotNone(entry["last_occurrence"])
+
+    async def test_mdblist_daily_limit_sets_status(self) -> None:
+        from core import mdblist as mdblist_client
+        with patch.object(mdblist_client, "_request_json",
+                          AsyncMock(side_effect=mdblist_client.MDBListDailyLimitError("daily"))):
+            out = await er._fetch_and_store("key", "movie", 1)
+        self.assertIsNone(out)
+        entry = {s["service"]: s for s in er.service_status()}["mdblist"]
+        self.assertEqual((entry["state"], entry["reason"]), ("paused", "daily_limit"))
+
+    async def test_mdblist_429_sets_rate_limited(self) -> None:
+        from core import mdblist as mdblist_client
+        with patch.object(mdblist_client, "_request_json",
+                          AsyncMock(side_effect=mdblist_client.MDBListAPIError("failed (429)"))):
+            out = await er._fetch_and_store("key", "movie", 1)
+        self.assertIsNone(out)
+        entry = {s["service"]: s for s in er.service_status()}["mdblist"]
+        self.assertEqual((entry["state"], entry["reason"]), ("paused", "rate_limited"))
+
+    async def test_omdb_invalid_key_sets_status(self) -> None:
+        import httpx
+        transport = httpx.MockTransport(lambda request: httpx.Response(401, json={"Error": "Invalid API key!"}))
+        real_client = httpx.AsyncClient
+        with patch("core.tmdb.get_external_ids", AsyncMock(return_value={"imdb_id": "tt0111161"})), \
+             patch.object(httpx, "AsyncClient", lambda **kw: real_client(transport=transport, **kw)):
+            out = await er._fetch_omdb("bad-key", None, "movie", 1)
+        self.assertIsNone(out)
+        entry = {s["service"]: s for s in er.service_status()}["omdb"]
+        self.assertEqual((entry["state"], entry["reason"]), ("paused", "invalid_key"))
+
+    async def test_status_endpoint_shape(self) -> None:
+        from routers.external_ratings import get_ratings_status
+        er._pause("omdb", "daily_limit", 3600)
+        out = await get_ratings_status(current_user=SimpleNamespace(id=1))
+        services = {s["service"]: s for s in out["services"]}
+        self.assertEqual(services["omdb"]["state"], "paused")
+        self.assertEqual(services["mdblist"]["state"], "ok")

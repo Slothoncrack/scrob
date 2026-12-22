@@ -308,6 +308,7 @@ try {
               {!(settings.mdblist_connected || settings.has_global_mdblist_key || settings.has_omdb_key) && (
                 <p class="text-xs text-amber-400 mt-2" set:html={m.settings_display_rating_source_needs_key({ link: `<a href="/connections" class="underline">${m.settings_display_rating_source_connections()}</a>` })} />
               )}
+              <div id="ratings-service-status" class="hidden mt-2 space-y-1" role="status"></div>
             </div>
             <div class="flex flex-wrap gap-2" id="rating-sources-group">
               {SOURCE_OPTIONS.map((o) => (
@@ -1328,6 +1329,7 @@ try {
 <script>
   import { m } from '../paraglide/messages.js';
   import { cookieName as localeCookieName, cookieMaxAge as localeCookieMaxAge } from '../paraglide/runtime.js';
+  import { ratingsStatusLines } from '../lib/ratingsStatus';
 
   const appData = document.getElementById('app-data');
   const token = appData?.dataset.token ?? '';
@@ -2442,6 +2444,29 @@ try {
     const picked = ratingCheckboxes.filter((c) => c.checked).map((c) => c.value);
     await patchRatingSettings({ rating_sources: picked });
   }));
+  // Surface MDBList/OMDb rate-limit pauses (nothing shown when all is fine).
+  const ratingsStatusEl = document.getElementById('ratings-service-status');
+  if (ratingsStatusEl) {
+    const tok = (document.getElementById('app-data') as HTMLElement | null)?.dataset.token ?? '';
+    fetch('/api/proxy/external-ratings/status', { headers: { 'Authorization': `Bearer ${tok}` } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const lines = ratingsStatusLines(data?.services, {
+          rate_limited: (p) => m.settings_display_ratings_status_rate_limited(p),
+          daily_limit: (p) => m.settings_display_ratings_status_daily_limit(p),
+          invalid_key: (p) => m.settings_display_ratings_status_invalid_key(p),
+        });
+        if (!lines.length) return;
+        ratingsStatusEl.replaceChildren(...lines.map((line) => {
+          const p = document.createElement('p');
+          p.className = 'text-xs text-amber-400 break-words';
+          p.textContent = line;
+          return p;
+        }));
+        ratingsStatusEl.classList.remove('hidden');
+      })
+      .catch(() => { /* status is best-effort */ });
+  }
   const omdbKeyInput = document.getElementById('omdb-api-key-input') as HTMLInputElement | null;
   document.getElementById('omdb-api-key-save')?.addEventListener('click', async () => {
     if (!omdbKeyInput) return;

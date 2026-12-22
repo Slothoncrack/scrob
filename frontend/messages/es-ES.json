@@ -2492,5 +2492,8 @@
   "settings_display_omdb_key_description": "Alternative to MDBList for IMDb, Rotten Tomatoes (critics) and Metacritic ratings. Get a free key at omdbapi.com/apikey.aspx. Stored on the server and never shown again.",
   "settings_display_omdb_key_placeholder": "Paste your OMDb API key",
   "settings_display_omdb_key_set": "An OMDb key is saved. Paste a new one to replace it, or clear the field and save to remove it.",
-  "settings_display_omdb_key_save": "Save OMDb key"
+  "settings_display_omdb_key_save": "Save OMDb key",
+  "settings_display_ratings_status_rate_limited": "{service} rate-limited — ratings retry after {time}.",
+  "settings_display_ratings_status_daily_limit": "{service} daily limit reached — ratings retry after {time}.",
+  "settings_display_ratings_status_invalid_key": "{service} API key rejected — check the key; ratings retry after {time}."
 }

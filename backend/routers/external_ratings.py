@@ -21,6 +21,17 @@ async def _display_sources(db: AsyncSession, user_id: int) -> list[str]:
     return external_ratings.normalize_sources(row[0], row[1], bool(row[2]))
 
 
+@router.get("/status")
+async def get_ratings_status(current_user: User = Depends(get_current_user)):
+    """Per-service rate-limit state (MDBList/OMDb) for Settings -> Display.
+
+    In-memory state: a service shows "paused" with a reason
+    (rate_limited/daily_limit/invalid_key) and retry time while fetches are
+    being skipped; resets to "ok" on restart.
+    """
+    return {"services": external_ratings.service_status()}
+
+
 @router.get("/map")
 async def get_rating_map(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Selected sources plus every cached value of each (poster badges).
